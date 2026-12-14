@@ -22,12 +22,13 @@ Each project is a module on its lane. Scrolling reads as a pipeline execution tr
 
 | Surface | Route | Purpose |
 |---|---|---|
-| Opening + Signal Flow | `/` | Main story. Blueprint opening, then the two-lane pipeline with project modules. |
-| Command Summary | `/dashboard` | One-screen overview: skills, tool matrix, projects, timeline. Hiring Manager / Engineer view toggle. |
-| Production work | section on `/` or `/work` | Sanitized case studies from company projects (template versions only). |
+| Opening + Signal Flow | `/` | Main story. Full-width Blueprint opening, then the two-lane pipeline with project modules and a Skip-to-projects link. |
+| Command Summary / System Map | `/dashboard` | Interactive ~25-node SVG System Map (tools, projects, skills, trace-a-path, guided tour) with Hiring Manager / Engineer toggle. List view is default at 390px with a button to open the graph. |
+| Production work | section on `/` | Sanitized case studies from company projects (template versions only; not a `/work` route for v1). |
+| You Be the RevOps | section on `/` | Three short safeguard decision scenarios with explanations (no scores or leaderboards). |
 | Lab | section on `/` | Resume automation project and other experiments. |
 | Earlier work | `/archive` | Marketing and brand projects. Linked from About, not featured. |
-| Ask agent | Cmd+K drawer in header | AI agent that answers questions about Arsalan and cites which project proves each point. Built last. |
+| Ask agent | Cmd+K drawer in header | AI agent that answers questions about Arsalan, displays Worker-enforced remaining questions, and cites/lights up matching nodes. Built last. |
 
 ---
 
@@ -70,13 +71,17 @@ Why not other options: Base44, Replit, Lovable and Bolt lock the design inside a
 
 One memorable moment, everything else quiet.
 
-1. **Blueprint opening (under 4 seconds, skippable).** SplitText headline, then MorphSVG turns scattered dots into an ordered funnel. Pure geometry, no glow, same canvas and grid as the rest of the site. The funnel ends as the first node of the spine. Static version for `prefers-reduced-motion`.
-2. **Signal Flow spine.** ScrollTrigger draws the line (stroke-dashoffset) and pulses amber as the user scrolls. The line splits into ACQUIRE and RETAIN lanes.
+1. **Blueprint opening (under 4 seconds, skippable).** SplitText headline, then MorphSVG turns scattered dots across a full-width canvas into an ordered funnel. Pure geometry, no glow, same canvas and grid as the rest of the site. The funnel ends as the first node of the spine. Static version for `prefers-reduced-motion`.
+2. **Signal Flow spine.** ScrollTrigger draws the line (stroke-dashoffset) and moves the amber signal packet (MotionPathPlugin) as the user scrolls across 4 stages (Source, Enrich and Score, Route and Automate, Output), splitting into ACQUIRE and RETAIN lanes. Total scroll budget is about 5 to 6 viewports, **pinning one scene per stage on desktop only** (unpinned on mobile), with a visible **Skip to projects** link.
 3. **Run trace readout (idea from reference research).** A small corner HUD counts the pipeline run, for example "RUN 00:07, STAGE 02", tied to scroll position. Mono type.
-4. **Project modules.** Expand on click to a flow diagram showing inputs, scoring or rules, validation, outputs and error handling, plus a "Launch live app" button that opens in a new tab.
-5. **One interactive widget per project.** Qualifier: draggable scoring threshold. Adoption Engine: rules vs AI toggle. Both run in the browser on sample data.
+4. **Project modules.** Expand on click to a flow diagram showing inputs, scoring or rules, validation, outputs and error handling, plus a visible "Launch live app" button that opens in a new tab.
+5. **Playable layer (`docs/INTERACTION-PLAN.md`, v1 budget: 4 playables).** Playables live inside expandable project modules and `/dashboard` (never inside scroll-scrubbed pinned scenes, because drag and scrub conflict), make no network calls, lazy-load below the fold (~30 KB extra JS target each, real gzip sizes reported from `vite build`), and provide keyboard and `prefers-reduced-motion` alternatives:
+   - **Run a Lead (Qualifier expandable module):** Pick or drag a sample company card through documented rules (free emails blocked; only 2/2 counts as a fit; exact threshold value goes to human review; missing fields give `"Needs more info"`; AI summary never changes the score; marked `Imported` only if the CRM accepted it — no HTTP-code claims). Draggable threshold + range input flips outcomes live (`Matched`, `Needs human review`, `Needs more info`, `Not a fit`). Numeric thresholds come from `docs/QUALIFIER-RULES.md` (clearly named constants in one config file until it exists). Caption: `"Illustrative scoring on estimated sample data, not an assessment."`
+   - **Find the Leak (Adoption Engine expandable module):** 5-step lifecycle strip (`onboard`, `activate`, `engage`, `expand`, `renew`) where visitor taps a usage drop + Rules vs. AI toggle showing rule verdict, AI second opinion, validator, and human disagreement queue (synthetic data, unofficial prototype).
+   - **System Map (`/dashboard`):** Interactive ~25-node SVG force layout (tools, projects, skills) with drag, click details, "Trace a path", guided tour, and off-screen pause. **List view is the default at 390px with a button to open the graph.**
+   - **You Be the RevOps (`/`):** Three short judgment scenarios (threshold tie, free-email signup, AI/rule disagreement) with explanations and no scores or leaderboards.
 6. **Dashboard transitions.** Snappy GSAP Flip layout changes between Hiring Manager and Engineer views, drawer slide-overs under 250ms.
-7. **Cmd+K agent drawer.** Slide-over that keeps the pipeline visible. When the agent cites a project, the matching node lights up.
+7. **Cmd+K agent drawer.** Slide-over that keeps the pipeline visible. When the agent cites a project, the matching node lights up on Signal Flow and `/dashboard` System Map.
 
 **Motion rules:**
 - Animate only transform and opacity. Never width, height or padding.
@@ -112,7 +117,8 @@ All results must be truthful and labelled. Never claim time saved. Numbers marke
 
 **GTM Lead Qualifier (live).** Scores companies against published criteria across Outbound, ABM and RevOps service lines; only 2/2 counts as a fit. Matches go to HubSpot with a Slack alert.
 - Stack: n8n in Docker on an Oracle VM behind a Cloudflare Tunnel, Clay, Google Sheets, HubSpot, Slack, Groq, static HTML on Cloudflare.
-- Safeguards: free emails blocked, values exactly on a threshold go to human review, LLM failures never change the score, a row is marked Imported only if HubSpot accepted it.
+- Safeguards: free emails blocked, values exactly on a threshold go to human review, missing fields give "Needs more info", LLM failures / AI summary never change the score, a row is marked Imported only if HubSpot accepted it (no HTTP-code claims).
+- Rules & caption: numeric thresholds come from `docs/QUALIFIER-RULES.md` (clearly named constants in one config file until added). Playable displays: `"Illustrative scoring on estimated sample data, not an assessment."`
 - Demo: https://qualifier.arsalansheikh.com (opens in a new tab). Demo mode scores in the browser and never calls n8n.
 - Honest metrics: 14-node qualifier, 3 workflows, 9 test cases, Clay batch of about 100 companies.
 - Known gaps (fix later): webhook open with no rate limit (accepted), CORS unconfirmed, sample data uses real company names with AI-estimated numbers (kept, labelled as estimates), duplicate Clay write issue.
@@ -137,10 +143,11 @@ All results must be truthful and labelled. Never claim time saved. Numbers marke
 ## 7. AI agent (build last)
 
 - Cmd+K slide-over drawer plus a visible "Ask" button in the header. Full-screen on mobile.
-- Starter actions: paste a job description for a role-fit audit (cites which project proves each requirement); inspect a project's architecture; a 30-second brief with links to sections.
+- Starter actions: paste a job description for a role-fit audit (cites which project proves each requirement); inspect a project's architecture; a 30-second brief with links to sections. Starter chips and a plain disclaimer that answers come from a public-only knowledge file and may be incomplete.
 - Answers only from a public-only knowledge file (about 2,000 to 2,500 tokens of markdown or JSON). No vector database. Says "not covered" when the answer is not in the file.
 - Architecture: React calls a Cloudflare Worker (`/api/agent`) that holds the model key as a secret. Never call a model from browser code.
-- Guardrails: Cloudflare Turnstile, per-visitor rate limit, last 4 to 6 turns only, strict system prompt, cap job-description length (about 1,500 tokens), assume everything in context can be extracted.
+- Guardrails: Cloudflare Turnstile, Worker-enforced per-visitor rate limit and remaining question count (browser only displays the count returned by the Worker, e.g., `"5 questions left this session"`), last 4 to 6 turns only, strict system prompt, cap job-description length (about 1,500 tokens), assume everything in context can be extracted.
+- Node highlighting: cited projects highlight matching nodes on Signal Flow and the `/dashboard` System Map.
 - Model: Workers AI first (free, 10,000 Neurons per day, fails rather than bills when exhausted). Swap-in options: Groq free tier or OpenRouter. Skip Grok (paid per token). Keep the provider behind one function so it is a config change. Show a friendly "daily limit reached" message.
 
 ---
@@ -161,8 +168,10 @@ All results must be truthful and labelled. Never claim time saved. Numbers marke
 - Loads fast on a mid-range phone; first screen states the role clearly in about 10 seconds.
 - No horizontal overflow at 390px; primary action visible on the first screen.
 - Keyboard focus visible, `prefers-reduced-motion` respected, contrast checked.
-- Custom 404, favicon, title and meta description, social share image, alt text on meaningful images, semantic HTML, skip-to-content link.
-- Real copy, no placeholder text, no invented metrics, no filler phrases.
+- Custom 404, favicon, title and meta description, social share image, alt text on meaningful images, semantic HTML, skip-to-content link, and Skip-to-projects link for Signal Flow.
+- Real copy, no placeholder text, no invented metrics, no filler phrases, no HTTP-code claims, and no visible `TODO` text in production (hide unfinished playables).
+- Total Signal Flow scroll budget ~5 to 6 viewports; pin one scene per stage on desktop only; list view default at 390px for System Map with button to open graph.
+- Lazy-load playables below the fold (~30 KB extra JS target each) and report real gzip sizes from `vite build`.
 - Each project button opens in a new tab; embedding only if the demo allows framing (check headers; add `www` to frame-ancestors if needed).
 - Run Lighthouse and the Vercel audit skill before launch.
 
