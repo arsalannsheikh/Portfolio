@@ -90,16 +90,22 @@ export function CertificatesSection() {
               onClick={() =>
                 setActiveIndex((prev) => (prev - 1 + count) % count)
               }
-              className="interactive-control rounded-full border border-hairline bg-surface px-4 py-1.5 font-mono text-xs text-ink-muted hover:text-ink"
+              className="interactive-control inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-4 py-1.5 font-mono text-xs text-ink-muted hover:text-ink"
             >
-              ↑ Prev
+              <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden="true">
+                <path d="M6 9.5V2.5M3 5.5 6 2.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>Prev</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveIndex((prev) => (prev + 1) % count)}
-              className="interactive-control rounded-full border border-hairline-strong bg-signal-soft px-4 py-1.5 font-mono text-xs text-signal"
+              className="interactive-control inline-flex items-center gap-1.5 rounded-full border border-hairline-strong bg-signal-soft px-4 py-1.5 font-mono text-xs text-signal"
             >
-              Next ↓
+              <span>Next</span>
+              <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden="true">
+                <path d="M6 2.5v7M3 6.5 6 9.5l3-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             </button>
             <button
               type="button"

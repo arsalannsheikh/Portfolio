@@ -191,9 +191,11 @@ function ProjectCaseStudyModal({
             type="button"
             onClick={onClose}
             aria-label="Close case study"
-            className="interactive-control flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-muted text-sm text-ink-muted hover:text-ink"
+            className="interactive-control flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-muted text-ink-muted hover:text-ink"
           >
-            ✕
+            <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
+              <path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
           </button>
         </div>
 
@@ -240,10 +242,10 @@ function ProjectCaseStudyModal({
             <div className="mt-2.5 rounded-2xl border border-hairline-strong/40 bg-signal-soft/70 p-4">
               <ul className="space-y-2 text-xs leading-relaxed text-ink sm:text-sm">
                 {project.businessValue.map((line) => (
-                  <li key={line} className="flex items-start gap-2">
-                    <span className="mt-0.5 text-signal" aria-hidden="true">
-                      ✦
-                    </span>
+                  <li key={line} className="flex items-start gap-2.5">
+                    <svg viewBox="0 0 14 14" className="mt-1 h-3.5 w-3.5 shrink-0 text-signal" aria-hidden="true">
+                      <path d="M7 1.5 8.4 5.6 12.5 7 8.4 8.4 7 12.5 5.6 8.4 1.5 7 5.6 5.6Z" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round" />
+                    </svg>
                     <span>{line}</span>
                   </li>
                 ))}
@@ -262,13 +264,15 @@ function ProjectCaseStudyModal({
                   key={item.title}
                   className="rounded-2xl border border-hairline bg-surface-muted/75 p-4"
                 >
-                  <p className="text-xs font-semibold text-ink sm:text-sm">
-                    <span className="mr-1.5 text-signal" aria-hidden="true">
-                      ⚖
-                    </span>
-                    {item.title}.{' '}
-                    <span className="font-normal text-ink-muted">
-                      {item.detail}
+                  <p className="flex items-start gap-2 text-xs font-semibold text-ink sm:text-sm">
+                    <svg viewBox="0 0 16 16" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-signal" aria-hidden="true">
+                      <path d="M8 2.5v11M3.5 5.5h9M5 13.5h6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                    </svg>
+                    <span>
+                      {item.title}.{' '}
+                      <span className="font-normal text-ink-muted">
+                        {item.detail}
+                      </span>
                     </span>
                   </p>
                   <p className="mt-1.5 text-xs text-ink-faint">

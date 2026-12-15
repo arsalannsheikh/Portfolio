@@ -1,8 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type {
-  PointerEvent as ReactPointerEvent,
-  ReactNode,
-} from 'react';
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { parsePaletteParam } from '../data/palettes';
 import { SITE_META } from '../data/portfolio';
@@ -25,10 +22,6 @@ const PILL_NAV_ITEMS = [
 export function Layout({ children }: LayoutProps) {
   const [agentNoticeOpen, setAgentNoticeOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>('dark');
-  const [pullOffset, setPullOffset] = useState(0);
-  const [isPulling, setIsPulling] = useState(false);
-  const pullStartYRef = useRef<number | null>(null);
-  const draggedEnoughRef = useRef(false);
 
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -74,41 +67,6 @@ export function Layout({ children }: LayoutProps) {
     }
   }, [location.pathname, location.hash]);
 
-  function toggleThemeWithSnap() {
-    setPullOffset(16);
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-    window.setTimeout(() => setPullOffset(0), 220);
-  }
-
-  function handleLampPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
-    pullStartYRef.current = event.clientY;
-    draggedEnoughRef.current = false;
-    setIsPulling(true);
-    event.currentTarget.setPointerCapture(event.pointerId);
-  }
-
-  function handleLampPointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
-    if (!isPulling || pullStartYRef.current === null) return;
-    const dy = Math.max(0, Math.min(26, event.clientY - pullStartYRef.current));
-    setPullOffset(dy);
-    if (dy >= 12) {
-      draggedEnoughRef.current = true;
-    }
-  }
-
-  function handleLampPointerEnd(event: ReactPointerEvent<HTMLButtonElement>) {
-    if (!isPulling) return;
-    setIsPulling(false);
-    pullStartYRef.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    if (draggedEnoughRef.current) {
-      setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-    }
-    setPullOffset(0);
-  }
-
   const isLight = theme === 'light';
 
   return (
@@ -121,81 +79,62 @@ export function Layout({ children }: LayoutProps) {
       </a>
 
       <header className="pointer-events-none fixed inset-x-0 top-0 z-40 w-full">
-        <div className="mx-auto flex max-w-[1280px] items-start justify-between gap-2 px-3 pt-2.5 sm:px-7 sm:pt-3.5">
-          {/* Upper-Left: Interactive Pull-String Lamp Theme Toggle */}
-          <div className="pointer-events-auto flex shrink-0 items-start pt-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                if (!draggedEnoughRef.current) {
-                  toggleThemeWithSnap();
-                }
-                draggedEnoughRef.current = false;
+        <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-2 px-3 pt-3 sm:px-7 sm:pt-4">
+          {/* Upper-Left: Sculpted Glowing "Arsal" Artistic Wordmark */}
+          <Link
+            to={`/${paletteQuery}`}
+            aria-label="Arsal — Arsalan Sheikh home"
+            className="pointer-events-auto group relative flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1"
+          >
+            <svg
+              viewBox="0 0 132 40"
+              className="h-7 w-auto sm:h-9"
+              aria-hidden="true"
+              style={{
+                filter:
+                  'drop-shadow(0 0 10px var(--core-bloom)) drop-shadow(0 0 20px var(--core-bloom-hot))',
               }}
-              onPointerDown={handleLampPointerDown}
-              onPointerMove={handleLampPointerMove}
-              onPointerUp={handleLampPointerEnd}
-              onPointerCancel={handleLampPointerEnd}
-              aria-pressed={isLight}
-              aria-label={
-                isLight
-                  ? 'Pull lamp cord to switch to dark mode'
-                  : 'Pull lamp cord to switch to light mode'
-              }
-              title="Pull or click lamp cord to flip Dark / Light theme"
-              className="group relative flex flex-col items-center rounded-b-2xl px-2 pb-2 pt-0.5 text-ink-muted select-none touch-none focus-visible:outline-2"
             >
-              {/* Lamp sconce hood & bulb */}
-              <span
-                className="relative flex flex-col items-center"
-                aria-hidden="true"
-              >
-                <span className="h-2.5 w-0.5 bg-ink-faint/70" />
-                <span
-                  className="flex h-5 w-8 items-end justify-center rounded-t-full border border-hairline-strong bg-surface-muted transition-shadow duration-300"
-                  style={{
-                    boxShadow: isLight
-                      ? '0 8px 22px rgba(245, 158, 11, 0.42)'
-                      : '0 6px 18px var(--core-bloom)',
-                  }}
-                >
-                  <span
-                    className="mb-[-4px] h-2.5 w-3 rounded-full transition-all duration-300"
-                    style={{
-                      background: isLight ? '#F59E0B' : 'var(--accent-core)',
-                      boxShadow: isLight
-                        ? '0 0 14px rgba(245, 158, 11, 0.9)'
-                        : '0 0 12px var(--core-bloom-hot)',
-                    }}
-                  />
-                </span>
-              </span>
+              <defs>
+                <linearGradient id="arsalSignatureGrad" x1="0%" y1="0%" x2="100%" y2="85%">
+                  <stop offset="0%" stopColor="var(--metric-num-from)" />
+                  <stop offset="50%" stopColor="var(--signal-mid)" />
+                  <stop offset="100%" stopColor="var(--signal-to)" />
+                </linearGradient>
+              </defs>
+              {/* Expressive monoline + variable flourish editorial signature for "Arsal" */}
+              <path
+                d="M10 31 C15 17 22 6 27 6 C30 6 31 19 32 30 M14 22 C21 19 29 18 36 17 M40 29 C41 21 43 16 48 15 C51 14 52 17 52 19 M67 16 C61 13 56 16 56 20 C56 24 67 23 67 27 C67 31 58 32 54 28 M85 17 C79 14 73 18 73 24 C73 29 79 31 84 27 C86 24 87 19 87 15 L86 27 C86 30 90 30 94 25 M103 5 C100 15 98 24 99 29 C100 32 107 29 115 21"
+                fill="none"
+                stroke="url(#arsalSignatureGrad)"
+                strokeWidth="2.45"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              {/* Sweep tail stroke */}
+              <path
+                d="M12 35 C46 31 86 30 120 33"
+                fill="none"
+                stroke="url(#arsalSignatureGrad)"
+                strokeWidth="1.15"
+                strokeLinecap="round"
+                opacity="0.72"
+              />
+            </svg>
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full transition-transform duration-300 group-hover:scale-125"
+              style={{
+                background: 'var(--accent-core)',
+                boxShadow: '0 0 10px var(--core-bloom-hot)',
+              }}
+            />
+          </Link>
 
-              {/* Pullable cord + weighted bead */}
-              <span
-                aria-hidden="true"
-                className="flex flex-col items-center"
-                style={{
-                  transform: `translate3d(0, ${pullOffset}px, 0)`,
-                  transition: isPulling
-                    ? 'none'
-                    : 'transform 340ms cubic-bezier(0.22, 1.4, 0.36, 1)',
-                }}
-              >
-                <span className="h-5 w-px bg-ink-faint/80 group-hover:bg-signal" />
-                <span className="h-2.5 w-2.5 rounded-full border border-hairline-strong bg-surface-muted shadow-sm group-hover:scale-110" />
-              </span>
-
-              <span className="mt-0.5 hidden font-mono text-[9px] tracking-wider text-ink-faint sm:block">
-                {isLight ? 'LIGHT' : 'DARK'}
-              </span>
-            </button>
-          </div>
-
-          {/* Center: Floating Pill Navigation (no Archive or Command tabs) */}
+          {/* Center: Floating Pill Navigation */}
           <nav
             aria-label="Primary sections"
-            className="pointer-events-auto glass-surface mx-auto flex max-w-[calc(100vw-132px)] items-center gap-0.5 overflow-x-auto rounded-full px-1.5 py-1 sm:max-w-none sm:gap-1 sm:px-2.5 sm:py-1.5"
+            className="pointer-events-auto glass-surface mx-auto flex max-w-[calc(100vw-165px)] items-center gap-0.5 overflow-x-auto rounded-full px-1.5 py-1 sm:max-w-none sm:gap-1 sm:px-2.5 sm:py-1.5"
             style={{ scrollbarWidth: 'none' }}
           >
             {PILL_NAV_ITEMS.map((item) => {
@@ -235,56 +174,69 @@ export function Layout({ children }: LayoutProps) {
             </button>
           </nav>
 
-          {/* Upper-Right: Artistic Glowing "Arsal" Wordmark Logo */}
-          <Link
-            to={`/${paletteQuery}`}
-            aria-label="Arsal — Arsalan Sheikh home"
-            className="pointer-events-auto group relative flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1.5"
-          >
-            <svg
-              viewBox="0 0 116 36"
-              className="h-7 w-auto sm:h-8"
-              aria-hidden="true"
-              style={{
-                filter:
-                  'drop-shadow(0 0 10px var(--core-bloom)) drop-shadow(0 0 22px var(--core-bloom-hot))',
-              }}
+          {/* Upper-Right: Smooth Creative Orbital Eclipse Theme Toggle */}
+          <div className="pointer-events-auto flex shrink-0 items-center">
+            <button
+              type="button"
+              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+              aria-pressed={isLight}
+              aria-label={
+                isLight
+                  ? 'Switch to dark space theme'
+                  : 'Switch to crisp light theme'
+              }
+              title="Toggle Dark / Light theme"
+              className="glass-surface group relative flex h-9 w-[66px] cursor-pointer items-center rounded-full p-1 transition-all duration-300 hover:border-hairline-strong focus-visible:outline-2"
             >
-              <defs>
-                <linearGradient id="arsalLogoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="var(--metric-num-from)" />
-                  <stop offset="55%" stopColor="var(--signal-mid)" />
-                  <stop offset="100%" stopColor="var(--signal-to)" />
-                </linearGradient>
-              </defs>
-              {/* Hand-drawn calligraphic signature strokes for "Arsal" */}
-              <path
-                d="M11 29 C14 17 20 6 24 6 C27 6 29 18 31 28 M15 21 C20 19 25 18 30 18 M36 27 C37 21 39 16 42 15 C44 14 46 16 47 18 M59 16 C55 14 51 16 51 19 C51 22 60 22 60 25 C60 28 53 29 49 26 M74 16 C70 14 65 17 65 22 C65 26 69 28 73 25 C75 23 76 19 76 16 L76 26 C76 28 79 28 82 24 M89 5 C87 13 85 22 86 26 C87 28 92 27 97 22"
-                fill="none"
-                stroke="url(#arsalLogoGrad)"
-                strokeWidth="2.55"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              {/* Signature underline swash */}
-              <path
-                d="M16 32 C42 29 74 28 104 30"
-                fill="none"
-                stroke="url(#arsalLogoGrad)"
-                strokeWidth="1.2"
-                strokeLinecap="round"
-                opacity="0.72"
-              />
-            </svg>
-            <span
-              aria-hidden="true"
-              className="h-1.5 w-1.5 rounded-full transition-transform duration-300 group-hover:scale-125"
-              style={{
-                background: 'var(--accent-core)',
-                boxShadow: '0 0 10px var(--core-bloom-hot)',
-              }}
-            />
-          </Link>
+              {/* Subtle ambient star/sky backdrop inside capsule */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden rounded-full"
+              >
+                <span
+                  className="absolute left-2.5 top-2 h-1 w-1 rounded-full transition-opacity duration-300"
+                  style={{
+                    background: 'var(--accent-core)',
+                    opacity: isLight ? 0 : 0.8,
+                  }}
+                />
+                <span
+                  className="absolute left-5 bottom-2 h-0.5 w-0.5 rounded-full transition-opacity duration-300"
+                  style={{
+                    background: '#fff',
+                    opacity: isLight ? 0 : 0.65,
+                  }}
+                />
+                <span
+                  className="absolute right-2.5 top-2.5 h-1.5 w-3 rounded-full bg-sky-300/60 blur-[1px] transition-opacity duration-300"
+                  style={{ opacity: isLight ? 0.9 : 0 }}
+                />
+              </span>
+
+              {/* Gliding Celestial Body (Obsidian Moon <-> Solar Orb) */}
+              <span
+                aria-hidden="true"
+                className="relative flex h-7 w-7 items-center justify-center rounded-full shadow-md"
+                style={{
+                  transform: `translate3d(${isLight ? '29px' : '0px'}, 0, 0)`,
+                  transition: 'transform 380ms cubic-bezier(0.22, 1.28, 0.36, 1)',
+                  background: isLight
+                    ? 'radial-gradient(circle at 35% 35%, #FEF08A 0%, #F59E0B 65%, #D97706 100%)'
+                    : 'radial-gradient(circle at 35% 35%, #334155 0%, #0B1324 72%, #050912 100%)',
+                  boxShadow: isLight
+                    ? '0 0 16px rgba(245, 158, 11, 0.7)'
+                    : '0 0 14px var(--core-bloom-hot)',
+                }}
+              >
+                {/* Eclipse crescent mask in dark mode; solar corona dots in light mode */}
+                {!isLight ? (
+                  <span className="h-3.5 w-3.5 translate-x-1 -translate-y-0.5 rounded-full bg-cyan-300/35 blur-[0.5px]" />
+                ) : (
+                  <span className="h-2.5 w-2.5 rounded-full bg-white/75 blur-[1px]" />
+                )}
+              </span>
+            </button>
+          </div>
         </div>
 
         {agentNoticeOpen ? (

@@ -348,8 +348,11 @@ export function GtmStageSection() {
                         {sig.source}
                       </span>
                       <p className="mt-1 text-xs text-ink">{sig.text}</p>
-                      <span className="mt-1.5 inline-block font-mono text-[11px] text-signal">
-                        ✓ {sig.outcome}
+                      <span className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-[11px] text-signal">
+                        <svg viewBox="0 0 14 14" className="h-3 w-3 shrink-0" aria-hidden="true">
+                          <path d="M2.5 7.5 5.5 10.5 11.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        <span>{sig.outcome}</span>
                       </span>
                     </div>
                   ))}

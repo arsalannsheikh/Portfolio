@@ -11,6 +11,7 @@ import type {
   PointerEvent as ReactPointerEvent,
 } from 'react';
 import { AMBIENT_DRIFT_TERMS, BURST_SIGNAL_TAGS } from '../data/heroField';
+import type { AmbientSignalTerm } from '../data/heroField';
 import type { PaletteId } from '../data/palettes';
 import { gsap, registerGsapPlugins } from '../lib/gsap';
 import { SpaceStarfield } from './SpaceStarfield';
@@ -24,47 +25,142 @@ interface SignalHeroProps {
   palette: PaletteId;
 }
 
+const COSMIC_STAGES = [
+  {
+    id: 'capture',
+    num: '01',
+    label: 'Capture',
+    caption: 'Inbound forms, pricing visits & Clay batches converge upstream.',
+    tint: 'radial-gradient(ellipse 75% 60% at 50% 45%, rgba(59, 130, 246, 0.24), transparent 72%)',
+    gridPattern:
+      'radial-gradient(rgba(96, 165, 250, 0.16) 1px, transparent 1px)',
+  },
+  {
+    id: 'qualify',
+    num: '02',
+    label: 'Qualify',
+    caption: 'Deterministic rules block free domains and enforce 2/2 fit criteria.',
+    tint: 'radial-gradient(ellipse 75% 60% at 50% 45%, rgba(34, 211, 238, 0.22), transparent 72%)',
+    gridPattern:
+      'linear-gradient(90deg, rgba(34, 211, 238, 0.08) 1px, transparent 1px)',
+  },
+  {
+    id: 'validate',
+    num: '03',
+    label: 'Validate',
+    caption: 'Schema & SQLite number grounding checks guard every AI second opinion.',
+    tint: 'radial-gradient(ellipse 75% 60% at 50% 45%, rgba(129, 140, 248, 0.22), transparent 72%)',
+    gridPattern:
+      'linear-gradient(rgba(129, 140, 248, 0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(129, 140, 248, 0.07) 1px, transparent 1px)',
+  },
+  {
+    id: 'route',
+    num: '04',
+    label: 'Route & CRM',
+    caption: 'Commits to HubSpot as Imported and alerts Slack owners before About.',
+    tint: 'radial-gradient(ellipse 75% 60% at 50% 45%, rgba(52, 211, 153, 0.22), transparent 72%)',
+    gridPattern:
+      'radial-gradient(rgba(52, 211, 153, 0.14) 1px, transparent 1px)',
+  },
+] as const;
+
 function ObsidianFallbackRock() {
   return (
     <svg
-      viewBox="0 0 180 180"
+      viewBox="0 0 220 220"
       aria-hidden="true"
-      className="h-full w-full drop-shadow-[0_0_24px_var(--core-bloom)]"
+      className="h-[260px] w-[260px] drop-shadow-[0_0_28px_var(--core-bloom)] sm:h-[340px] sm:w-[340px]"
     >
       <polygon
-        points="90,14 144,44 156,104 118,162 56,158 24,104 38,44"
-        fill="#070B14"
+        points="110,16 176,54 190,126 144,198 68,192 28,126 46,54"
+        fill="#050811"
         stroke="var(--signal-mid)"
+        strokeOpacity="0.6"
         strokeWidth="1.4"
       />
       <polyline
-        points="90,14 96,86 156,104"
+        points="110,16 116,104 190,126"
         fill="none"
         stroke="var(--accent-core)"
-        strokeOpacity="0.5"
+        strokeOpacity="0.4"
         strokeWidth="1.1"
-      />
-      <polyline
-        points="24,104 96,86 56,158"
-        fill="none"
-        stroke="var(--signal-from)"
-        strokeOpacity="0.45"
-        strokeWidth="1"
       />
     </svg>
   );
 }
 
+function SignalChipIcon({ icon }: { icon: AmbientSignalTerm['icon'] }) {
+  switch (icon) {
+    case 'pulse':
+      return (
+        <svg viewBox="0 0 14 14" className="h-3 w-3 shrink-0 text-signal" aria-hidden="true">
+          <path d="M1.5 7h2.4l1.5-4 2.8 8 1.6-4h2.7" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'chip':
+      return (
+        <svg viewBox="0 0 14 14" className="h-3 w-3 shrink-0 text-signal" aria-hidden="true">
+          <rect x="3.5" y="3.5" width="7" height="7" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.35" />
+          <path d="M5.5 1.5v2M8.5 1.5v2M5.5 10.5v2M8.5 10.5v2M1.5 5.5h2M1.5 8.5h2M10.5 5.5h2M10.5 8.5h2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+        </svg>
+      );
+    case 'target':
+      return (
+        <svg viewBox="0 0 14 14" className="h-3 w-3 shrink-0 text-signal" aria-hidden="true">
+          <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+          <circle cx="7" cy="7" r="2" fill="currentColor" />
+        </svg>
+      );
+    case 'bolt':
+      return (
+        <svg viewBox="0 0 14 14" className="h-3 w-3 shrink-0 text-signal" aria-hidden="true">
+          <path d="M7.8 1.5 3.2 7.6h3.5l-.8 4.9 4.9-6.2H7.2l.6-4.8Z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'layers':
+      return (
+        <svg viewBox="0 0 14 14" className="h-3 w-3 shrink-0 text-signal" aria-hidden="true">
+          <path d="M2 5.2 7 2.5l5 2.7-5 2.7-5-2.7ZM2 8.2l5 2.7 5-2.7" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'clock':
+      return (
+        <svg viewBox="0 0 14 14" className="h-3 w-3 shrink-0 text-signal" aria-hidden="true">
+          <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+          <path d="M7 4.2v3l2 1.2" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+        </svg>
+      );
+    case 'db':
+      return (
+        <svg viewBox="0 0 14 14" className="h-3 w-3 shrink-0 text-signal" aria-hidden="true">
+          <ellipse cx="7" cy="3.6" rx="4.2" ry="1.6" fill="none" stroke="currentColor" strokeWidth="1.3" />
+          <path d="M2.8 3.6v6.8c0 .9 1.9 1.6 4.2 1.6s4.2-.7 4.2-1.6V3.6M2.8 7c0 .9 1.9 1.6 4.2 1.6s4.2-.7 4.2-1.6" fill="none" stroke="currentColor" strokeWidth="1.3" />
+        </svg>
+      );
+    default:
+      return (
+        <svg viewBox="0 0 14 14" className="h-3 w-3 shrink-0 text-signal" aria-hidden="true">
+          <path d="M7 1.8 8.2 5.8 12.2 7 8.2 8.2 7 12.2 5.8 8.2 1.8 7 5.8 5.8Z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+        </svg>
+      );
+  }
+}
+
 export function SignalHero({ palette }: SignalHeroProps) {
   const heroRef = useRef<HTMLElement>(null);
-  const rockWrapRef = useRef<HTMLDivElement>(null);
+  const warpStageRef = useRef<HTMLDivElement>(null);
+  const ambientLayerRef = useRef<HTMLDivElement>(null);
+  const stageBackdropRef = useRef<HTMLDivElement>(null);
+  const stageHudRef = useRef<HTMLDivElement>(null);
   const chargeCircleRef = useRef<SVGCircleElement>(null);
   const shockwaveRef = useRef<HTMLDivElement>(null);
   const emergeArcRef = useRef<SVGPathElement>(null);
-  const emergeBallRef = useRef<SVGCircleElement>(null);
+  const emergeCometRef = useRef<SVGGElement>(null);
   const burstTagRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const ambientTagRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const scrollBurstFiredRef = useRef(false);
+
+  const [activeCosmicStage, setActiveCosmicStage] = useState(0);
 
   const interactionRef = useRef<RouterInteractionState>({
     inView: true,
@@ -72,6 +168,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
     isCharging: false,
     charge: 0,
     recoil: 0,
+    scrollProgress: 0,
     targetPointerX: 0,
     targetPointerY: 0,
     pointerX: 0,
@@ -94,24 +191,24 @@ export function SignalHero({ palette }: SignalHeroProps) {
       gsap.killTweensOf(shockwaveRef.current);
       gsap.fromTo(
         shockwaveRef.current,
-        { scale: 0.78, opacity: 0.92 },
+        { scale: 0.78, opacity: 0.88 },
         {
-          scale: 2.35 + intensity * 0.65,
+          scale: 2.6 + intensity * 0.75,
           opacity: 0,
-          duration: 0.85,
+          duration: 1.05,
           ease: 'power3.out',
         },
       );
     }
 
-    const mobileScale = window.innerWidth < 640 ? 0.62 : 1;
+    const mobileScale = window.innerWidth < 640 ? 0.65 : 1.15;
 
     burstTagRefs.current.forEach((tagEl, index) => {
       const tag = BURST_SIGNAL_TAGS[index];
       if (!tagEl || !tag) return;
 
       const rad = (tag.angleDeg * Math.PI) / 180;
-      const dist = tag.distancePx * mobileScale * (0.9 + intensity * 0.25);
+      const dist = tag.distancePx * mobileScale * (0.95 + intensity * 0.28);
       const tx = Math.cos(rad) * dist;
       const ty = Math.sin(rad) * dist;
 
@@ -119,24 +216,24 @@ export function SignalHero({ palette }: SignalHeroProps) {
       const tl = gsap.timeline();
       tl.fromTo(
         tagEl,
-        { x: tx * 0.16, y: ty * 0.16, scale: 0.72, opacity: 0 },
+        { x: tx * 0.14, y: ty * 0.14, scale: 0.75, opacity: 0 },
         {
           x: tx,
           y: ty,
           scale: 1,
-          opacity: 1,
-          duration: 0.45,
+          opacity: 0.96,
+          duration: 0.72,
           ease: 'power3.out',
-          delay: index * 0.022,
+          delay: index * 0.03,
         },
       ).to(tagEl, {
-        x: tx * 1.18,
-        y: ty * 1.18 + 10,
+        x: tx * 1.45,
+        y: ty * 1.45,
         opacity: 0,
         scale: 0.9,
-        duration: 0.65,
+        duration: 1.35,
         ease: 'power2.in',
-        delay: 0.62,
+        delay: 0.55,
       });
     });
   }, []);
@@ -151,13 +248,14 @@ export function SignalHero({ palette }: SignalHeroProps) {
 
     mm.add('(prefers-reduced-motion: reduce)', () => {
       interactionRef.current.reducedMotion = true;
+      interactionRef.current.scrollProgress = 0;
       setReducedMotion(true);
       if (emergeArcRef.current) {
         emergeArcRef.current.style.strokeDasharray = 'none';
         emergeArcRef.current.style.strokeDashoffset = '0';
       }
-      if (emergeBallRef.current) {
-        emergeBallRef.current.style.opacity = '0';
+      if (emergeCometRef.current) {
+        emergeCometRef.current.style.opacity = '0';
       }
     });
 
@@ -166,84 +264,137 @@ export function SignalHero({ palette }: SignalHeroProps) {
       setReducedMotion(false);
 
       const ctx = gsap.context(() => {
-        // Scroll-triggered Obsidian Rock burst + curved emergence signal dot & line
         const arcEl = emergeArcRef.current;
-        const ballEl = emergeBallRef.current;
+        const cometEl = emergeCometRef.current;
+        const arcLen = arcEl ? arcEl.getTotalLength() : 0;
+
         if (arcEl) {
-          const arcLen = arcEl.getTotalLength();
           arcEl.style.strokeDasharray = `${arcLen}`;
           arcEl.style.strokeDashoffset = `${arcLen}`;
-          if (ballEl) ballEl.style.opacity = '0';
+        }
+        if (cometEl) {
+          cometEl.style.opacity = '0';
+        }
 
-          gsap.to(arcEl, {
-            strokeDashoffset: 0,
-            ease: 'none',
+        // Pin hero cleanly: obsidian space flight -> black-hole plunge -> Apache Tears pipeline stages -> About
+        gsap.to(
+          {},
+          {
             scrollTrigger: {
               trigger: heroEl,
-              start: '8% top',
-              end: 'bottom top',
-              scrub: 0.4,
+              start: 'top top',
+              end: window.innerWidth >= 768 ? '+=210%' : '+=165%',
+              pin: true,
+              scrub: 0.35,
+              anticipatePin: 1,
               onUpdate: (self) => {
-                if (self.progress > 0.035 && !scrollBurstFiredRef.current) {
+                const p = self.progress;
+                interactionRef.current.scrollProgress = p;
+
+                // Black-hole warp blur peak during entry (0.30 -> 0.46)
+                const wA = Math.max(0, Math.min(1, (p - 0.3) / 0.08));
+                const wB = 1 - Math.max(0, Math.min(1, (p - 0.38) / 0.08));
+                const warp = wA * wA * (3 - 2 * wA) * (wB * wB * (3 - 2 * wB));
+                if (warpStageRef.current) {
+                  warpStageRef.current.style.filter =
+                    warp > 0.03 ? `blur(${(warp * 5.2).toFixed(1)}px)` : 'none';
+                  warpStageRef.current.style.transform =
+                    warp > 0.03 ? `scale(${(1 + warp * 0.08).toFixed(4)})` : 'none';
+                }
+
+                // Fade ambient drifting GTM cards cleanly before black-hole breach
+                if (ambientLayerRef.current) {
+                  ambientLayerRef.current.style.opacity = `${Math.max(0, 1 - p * 4.0).toFixed(3)}`;
+                }
+
+                // Cosmic Pipeline Stage Backdrops & HUD visibility (p = 0.46 -> 0.98)
+                const stageIn = Math.max(0, Math.min(1, (p - 0.46) / 0.08));
+                const stageOut = 1 - Math.max(0, Math.min(1, (p - 0.94) / 0.06));
+                const stageAlpha = stageIn * stageOut;
+                if (stageBackdropRef.current) {
+                  stageBackdropRef.current.style.opacity = stageAlpha.toFixed(3);
+                }
+                if (stageHudRef.current) {
+                  stageHudRef.current.style.opacity = stageAlpha.toFixed(3);
+                }
+
+                const nextStage =
+                  p < 0.61 ? 0 : p < 0.74 ? 1 : p < 0.86 ? 2 : 3;
+                setActiveCosmicStage((prev) =>
+                  prev === nextStage ? prev : nextStage,
+                );
+
+                if (p > 0.2 && !scrollBurstFiredRef.current) {
                   scrollBurstFiredRef.current = true;
-                  triggerSignalBurst(0.95);
-                } else if (self.progress <= 0.01) {
+                  triggerSignalBurst(1.0);
+                } else if (p <= 0.06) {
                   scrollBurstFiredRef.current = false;
                 }
 
-                if (ballEl) {
-                  if (self.progress > 0.01 && self.progress < 0.99) {
-                    const pt = arcEl.getPointAtLength(self.progress * arcLen);
-                    ballEl.setAttribute('cx', pt.x.toFixed(1));
-                    ballEl.setAttribute('cy', pt.y.toFixed(1));
-                    ballEl.style.opacity = '1';
-                  } else {
-                    ballEl.style.opacity = '0';
-                  }
+                // Short thin handoff line at bottom seam into About (strokeWidth 2.5 matching About)
+                const rawLine = Math.max(0, Math.min(1, (p - 0.88) / 0.12));
+                const lineP = rawLine * rawLine * (3 - 2 * rawLine);
+
+                if (arcEl && arcLen > 0) {
+                  arcEl.style.strokeDashoffset = `${(arcLen * (1 - lineP)).toFixed(2)}`;
+                }
+
+                if (cometEl) {
+                  cometEl.style.opacity = '0';
                 }
               },
             },
-          });
-        }
+          },
+        );
 
-        // Ambient continuous jargon emission drifting outward and vanishing
-        const mobileFactor = window.innerWidth < 640 ? 0.65 : 1;
+        // Pre-seed ambient radial drift across all 360 degrees so viewport is richly populated immediately
+        const halfW = window.innerWidth * 0.46;
+        const halfH = window.innerHeight * 0.42;
+
         ambientTagRefs.current.forEach((el, idx) => {
           if (!el) return;
-          const angleDeg = -165 + idx * 31;
+          const total = AMBIENT_DRIFT_TERMS.length;
+          const angleDeg = (idx / total) * 360 + (idx % 2 === 0 ? 10 : -8);
           const rad = (angleDeg * Math.PI) / 180;
-          const startDist = 42 * mobileFactor;
-          const endDist = (165 + (idx % 3) * 32) * mobileFactor;
+          const startX = Math.cos(rad) * 68;
+          const startY = Math.sin(rad) * 62;
+
+          const reachFactor = 0.84 + (idx % 3) * 0.05;
+          const endX = Math.cos(rad) * halfW * reachFactor;
+          const endY = Math.sin(rad) * halfH * reachFactor;
+
+          const driftDuration = 8.4 + (idx % 4) * 0.9;
 
           const tl = gsap.timeline({
             repeat: -1,
-            delay: idx * 0.58,
-            repeatDelay: 0.75,
           });
           tl.fromTo(
             el,
             {
-              x: Math.cos(rad) * startDist,
-              y: Math.sin(rad) * startDist,
-              scale: 0.72,
+              x: startX,
+              y: startY,
+              scale: 0.78,
               opacity: 0,
             },
             {
-              x: Math.cos(rad) * (endDist * 0.62),
-              y: Math.sin(rad) * (endDist * 0.62),
+              x: startX + (endX - startX) * 0.7,
+              y: startY + (endY - startY) * 0.7,
               scale: 1,
-              opacity: 0.76,
-              duration: 1.4,
+              opacity: 0.94,
+              duration: driftDuration * 0.66,
               ease: 'power1.out',
             },
           ).to(el, {
-            x: Math.cos(rad) * endDist,
-            y: Math.sin(rad) * endDist,
-            scale: 0.88,
+            x: endX,
+            y: endY,
+            scale: 0.9,
             opacity: 0,
-            duration: 1.5,
+            duration: driftDuration * 0.34,
             ease: 'power1.in',
           });
+
+          // Distribute initial phase evenly around loop so ~12+ cards float simultaneously from t=0!
+          tl.progress(((idx * 0.618) % 1));
         });
       }, heroEl);
 
@@ -262,7 +413,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
 
     let rafId = 0;
     let lastTime = performance.now();
-    const circumference = 2 * Math.PI * 102;
+    const circumference = 2 * Math.PI * 136;
 
     function tick(now: number) {
       rafId = window.requestAnimationFrame(tick);
@@ -283,11 +434,6 @@ export function SignalHero({ palette }: SignalHeroProps) {
 
       if (s.recoil > 0) {
         s.recoil = Math.max(0, s.recoil - dt * 2.1);
-      }
-
-      if (rockWrapRef.current) {
-        const rockScale = 1 - s.charge * 0.06 + s.recoil * 0.08;
-        rockWrapRef.current.style.transform = `scale(${rockScale.toFixed(4)})`;
       }
 
       if (chargeCircleRef.current) {
@@ -364,49 +510,85 @@ export function SignalHero({ palette }: SignalHeroProps) {
       aria-label="Playable Obsidian Signal Core"
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
-      className="relative flex h-[100svh] w-full flex-col items-center justify-center overflow-hidden px-4 pt-16"
+      className="relative flex h-[100svh] w-full items-center justify-center overflow-hidden"
     >
       <SpaceStarfield palette={palette} interactionRef={interactionRef} />
 
-      {/* Centered Obsidian halo */}
+      {/* Stage-specific atmospheric backdrop shifting smoothly per cosmic pipeline stage */}
+      <div
+        ref={stageBackdropRef}
+        aria-hidden="true"
+        style={{
+          opacity: 0,
+          backgroundImage: `${COSMIC_STAGES[activeCosmicStage].tint}, ${COSMIC_STAGES[activeCosmicStage].gridPattern}`,
+          backgroundSize: '100% 100%, 34px 34px',
+          transition: 'background-image 420ms ease',
+        }}
+        className="pointer-events-none absolute inset-0 z-0"
+      />
+
+      {/* Centered subtle halo */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(circle at 50% 50%, var(--core-bloom) 0%, transparent 46%)',
-          opacity: 0.34,
+            'radial-gradient(circle at 50% 50%, var(--core-bloom) 0%, transparent 48%)',
+          opacity: 0.26,
         }}
       />
 
-      {/* Minimal visitor orientation above the obsidian monolith */}
-      <div className="relative z-20 mb-4 text-center">
-        <p className="text-sm font-medium tracking-tight text-ink">
-          Arsalan Sheikh — GTM Engineer
-        </p>
-        <p className="mt-1 text-xs text-ink-muted">
-          Press &amp; hold the obsidian core, or scroll to burst live signals
-        </p>
+      {/* Full-hero 3D WebGL stage inside warp blur wrapper for black-hole plunge */}
+      <div
+        ref={warpStageRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center transition-none"
+      >
+        <Suspense fallback={<ObsidianFallbackRock />}>
+          <LazyObsidianRock3D
+            palette={palette}
+            interactionRef={interactionRef}
+          />
+        </Suspense>
       </div>
 
-      {/* Centered Interactive 3D Obsidian Rock + Ambient & Burst Jargon Emitters */}
-      <div className="relative z-10 flex h-[270px] w-[270px] items-center justify-center sm:h-[320px] sm:w-[320px]">
-        {/* Shockwave aura */}
+      {/* Continuous slow edge-to-edge drifting & vanishing crisp dark GTM signal pills */}
+      <div
+        ref={ambientLayerRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+      >
+        {AMBIENT_DRIFT_TERMS.map((term, idx) => (
+          <span
+            key={term.id}
+            ref={(el) => {
+              ambientTagRefs.current[idx] = el;
+            }}
+            style={{ opacity: 0 }}
+            className="absolute inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/15 bg-[#060913]/92 px-3 py-1.5 text-[11px] font-medium text-[#F2FAFF] shadow-[0_8px_24px_rgba(0,0,0,0.65)]"
+          >
+            <SignalChipIcon icon={term.icon} />
+            <span>{term.label}</span>
+          </span>
+        ))}
+      </div>
+
+      {/* Shockwave ring, charge progress ring & burst signal chips centered over the monolith */}
+      <div className="relative z-20 flex h-[300px] w-[300px] items-center justify-center sm:h-[380px] sm:w-[380px]">
         <div
           ref={shockwaveRef}
           aria-hidden="true"
-          className="pointer-events-none absolute h-[196px] w-[196px] rounded-full border opacity-0 sm:h-[228px] sm:w-[228px]"
+          className="pointer-events-none absolute h-[230px] w-[230px] rounded-full border opacity-0 sm:h-[280px] sm:w-[280px]"
           style={{
             borderColor: 'var(--accent-core)',
-            boxShadow: '0 0 32px var(--core-bloom-hot)',
+            boxShadow: '0 0 36px var(--core-bloom-hot)',
           }}
         />
 
-        {/* Charge progress ring */}
         <svg
           aria-hidden="true"
-          viewBox="0 0 220 220"
-          className="pointer-events-none absolute h-[226px] w-[226px] -rotate-90 sm:h-[262px] sm:w-[262px]"
+          viewBox="0 0 296 296"
+          className="pointer-events-none absolute h-[290px] w-[290px] -rotate-90 sm:h-[360px] sm:w-[360px]"
         >
           <defs>
             <linearGradient
@@ -423,47 +605,27 @@ export function SignalHero({ palette }: SignalHeroProps) {
           </defs>
           <circle
             ref={chargeCircleRef}
-            cx="110"
-            cy="110"
-            r="102"
+            cx="148"
+            cy="148"
+            r="136"
             fill="none"
             stroke="url(#obsidianChargeGrad)"
             strokeWidth="2.4"
             strokeLinecap="round"
-            strokeDasharray={2 * Math.PI * 102}
-            strokeDashoffset={2 * Math.PI * 102}
+            strokeDasharray={2 * Math.PI * 136}
+            strokeDashoffset={2 * Math.PI * 136}
             style={{ opacity: 0 }}
           />
         </svg>
 
-        {/* Continuous gently drifting & vanishing GTM jargon */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
-        >
-          {AMBIENT_DRIFT_TERMS.map((term, idx) => (
-            <span
-              key={term}
-              ref={(el) => {
-                ambientTagRefs.current[idx] = el;
-              }}
-              style={{ opacity: 0 }}
-              className="absolute whitespace-nowrap rounded-full border border-hairline bg-surface/75 px-2.5 py-0.5 font-mono text-[10px] text-ink-muted backdrop-blur-sm"
-            >
-              {term}
-            </span>
-          ))}
-        </div>
-
-        {/* High-energy burst signal tags on release or scroll */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
         >
           {BURST_SIGNAL_TAGS.map((tag, index) => {
             const rad = (tag.angleDeg * Math.PI) / 180;
-            const staticX = Math.cos(rad) * 138;
-            const staticY = Math.sin(rad) * 138;
+            const staticX = Math.cos(rad) * 155;
+            const staticY = Math.sin(rad) * 155;
             const showStatic = reducedMotion && hasFired;
 
             return (
@@ -480,7 +642,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
                       }
                     : { opacity: 0 }
                 }
-                className="glass-surface absolute whitespace-nowrap rounded-full border-hairline-strong px-3 py-1 font-mono text-[11px] font-medium text-signal"
+                className="glass-surface absolute whitespace-nowrap rounded-full border-hairline-strong px-3.5 py-1 font-mono text-[11px] font-medium text-signal"
               >
                 {tag.label}
               </span>
@@ -488,7 +650,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
           })}
         </div>
 
-        {/* Interactive 3D Obsidian Rock Trigger */}
+        {/* Accessible transparent hit target centered over the 3D Obsidian Monolith */}
         <button
           type="button"
           onPointerDown={handleCorePointerDown}
@@ -496,54 +658,72 @@ export function SignalHero({ palette }: SignalHeroProps) {
           onPointerCancel={handleCorePointerCancel}
           onKeyDown={handleCoreKeyDown}
           onKeyUp={handleCoreKeyUp}
-          aria-label="Interactive 3D Obsidian Signal Rock: press and hold or press Enter to burst GTM signals"
+          aria-label="Interactive 3D Obsidian Monolith: press and hold or scroll to fracture and release live GTM signals"
           style={{ touchAction: 'none' }}
-          className="relative z-20 h-[210px] w-[210px] cursor-pointer select-none rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 sm:h-[250px] sm:w-[250px]"
-        >
-          <div ref={rockWrapRef} className="h-full w-full">
-            <Suspense fallback={<ObsidianFallbackRock />}>
-              <LazyObsidianRock3D
-                palette={palette}
-                interactionRef={interactionRef}
-              />
-            </Suspense>
-          </div>
-        </button>
+          className="relative z-30 h-[250px] w-[250px] cursor-pointer select-none rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-offset-4 sm:h-[320px] sm:w-[320px]"
+        />
       </div>
 
-      {/* Curved glowing signal path + traveling dot emerging from the Obsidian Rock on scroll */}
+      {/* Minimal stage HUD showing active Cosmic Pipeline stage beside the running dot & thin line */}
+      <div
+        ref={stageHudRef}
+        aria-live="polite"
+        style={{ opacity: 0 }}
+        className="pointer-events-none absolute bottom-7 left-4 z-30 max-w-[330px] sm:bottom-10 sm:left-10"
+      >
+        <div className="glass-surface rounded-2xl border-hairline px-4 py-3">
+          <div className="flex items-center gap-2 font-mono text-[11px] text-signal">
+            <span>{COSMIC_STAGES[activeCosmicStage].num}</span>
+            <span className="h-px w-5 bg-hairline-strong" />
+            <span className="uppercase tracking-[0.12em]">
+              {COSMIC_STAGES[activeCosmicStage].label}
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-ink">
+            {COSMIC_STAGES[activeCosmicStage].caption}
+          </p>
+          <div className="mt-2.5 flex gap-1.5" aria-hidden="true">
+            {COSMIC_STAGES.map((st, idx) => (
+              <span
+                key={st.id}
+                className="h-0.5 flex-1 rounded-full transition-colors duration-300"
+                style={{
+                  background:
+                    idx <= activeCosmicStage
+                      ? 'var(--accent-core)'
+                      : 'var(--border-hairline)',
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom seam bridge connecting thin falling tail seamlessly into About (2.5px matching About) */}
       <svg
         aria-hidden="true"
-        viewBox="0 0 360 220"
-        className="pointer-events-none absolute bottom-0 left-1/2 z-0 h-[36vh] w-[360px] -translate-x-1/2 overflow-visible"
+        viewBox="0 0 360 120"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute bottom-0 top-[84svh] left-1/2 z-20 h-[16svh] w-[360px] -translate-x-1/2 overflow-visible"
       >
         <defs>
           <linearGradient id="heroCurveGrad" x1="50%" y1="0%" x2="20%" y2="100%">
-            <stop offset="0%" stopColor="var(--accent-core)" />
-            <stop offset="55%" stopColor="var(--signal-mid)" />
-            <stop offset="100%" stopColor="var(--signal-to)" />
+            <stop offset="0%" stopColor="#A5F3FC" stopOpacity="0" />
+            <stop offset="35%" stopColor="#22D3EE" stopOpacity="0.85" />
+            <stop offset="100%" stopColor="#3B82F6" stopOpacity="1" />
           </linearGradient>
         </defs>
         <path
           ref={emergeArcRef}
-          d="M180,0 C180,82 96,120 112,220"
+          d="M150,0 C134,48 118,84 112,120"
           fill="none"
           stroke="url(#heroCurveGrad)"
           strokeWidth="2.5"
           strokeLinecap="round"
-          style={{ filter: 'drop-shadow(0 0 10px var(--core-bloom-hot))' }}
+          vectorEffect="non-scaling-stroke"
+          style={{ filter: 'drop-shadow(0 0 8px var(--core-bloom))' }}
         />
-        <circle
-          ref={emergeBallRef}
-          cx="180"
-          cy="0"
-          r="5"
-          fill="var(--accent-core)"
-          style={{
-            opacity: 0,
-            filter: 'drop-shadow(0 0 10px var(--core-bloom-hot))',
-          }}
-        />
+        <g ref={emergeCometRef} style={{ opacity: 0 }} />
       </svg>
 
       {hasFired ? (

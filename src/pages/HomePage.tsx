@@ -58,8 +58,8 @@ export function HomePage() {
         ease: 'none',
         scrollTrigger: {
           trigger: containerEl,
-          start: 'top 68%',
-          end: 'bottom 82%',
+          start: 'top 96%',
+          end: 'bottom 84%',
           scrub: 0.45,
           onUpdate: (self) => {
             if (!orbEl || !containerEl) return;
