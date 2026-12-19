@@ -14,6 +14,7 @@ import { AMBIENT_DRIFT_TERMS, BURST_SIGNAL_TAGS } from '../data/heroField';
 import type { AmbientSignalTerm } from '../data/heroField';
 import type { PaletteId } from '../data/palettes';
 import { gsap, registerGsapPlugins } from '../lib/gsap';
+import { spaceAudio } from '../lib/spaceAudio';
 import { SpaceStarfield } from './SpaceStarfield';
 import type { RouterInteractionState } from './SpaceStarfield';
 
@@ -25,41 +26,111 @@ interface SignalHeroProps {
   palette: PaletteId;
 }
 
-const COSMIC_STAGES = [
+// Matches ObsidianRock3D (1950vh total spacer):
+// p1 = p * (1950 / 1320) keeps Opening (252vh) + Stage 01 Target (876vh) 100% pixel-identical in physical scroll speed,
+// while giving Stage 02 Reach ("The Shielded Eclipse") a full cinematic 822vh journey (p2: 0 -> 1)!
+const STAGE1_SCROLL_SCALE = 1950 / 1320;
+const OPEN_SHARE = 0.303;
+
+const TARGET_STAGE = {
+  num: '01',
+  label: 'Target',
+  caption: 'Find the right market.',
+  subtitle:
+    'Raw noise falls away. One clear signal locks onto accounts ready to act.',
+  coldTint:
+    'radial-gradient(ellipse 64% 46% at 50% 46%, rgba(8, 46, 68, 0.08), rgba(4, 16, 30, 0.04) 48%, transparent 70%)',
+  warmTint:
+    'radial-gradient(ellipse 52% 40% at 50% 52%, rgba(245, 158, 11, 0.09), rgba(14, 165, 233, 0.06) 46%, transparent 70%)',
+} as const;
+
+const REACH_STAGE = {
+  num: '02',
+  label: 'Reach',
+  caption: 'Earn their attention.',
+  subtitle:
+    'Most noise bounces off closed walls. One timed signal threads the opening and wakes the account.',
+  eclipseTint:
+    'radial-gradient(ellipse 66% 48% at 50% 46%, rgba(36, 18, 68, 0.11), rgba(12, 8, 28, 0.05) 50%, transparent 72%)',
+  awakenTint:
+    'radial-gradient(ellipse 54% 42% at 50% 50%, rgba(245, 158, 11, 0.11), rgba(56, 189, 248, 0.07) 46%, transparent 70%)',
+} as const;
+
+const MARKET_CALLOUTS = [
   {
-    id: 'target',
-    num: '01',
-    label: 'Target',
-    caption: 'Find the right market.',
-    tint: 'radial-gradient(ellipse 75% 60% at 50% 45%, rgba(14, 165, 233, 0.18), transparent 72%)',
-    gridPattern: 'none',
+    id: 'icp-fit',
+    label: 'ICP Fit',
+    side: 'left' as const,
+    posClass:
+      'right-[calc(50%+48px)] top-[calc(50%-10svh)] sm:right-[calc(50%+19.5svh)]',
+    startP: 0.575,
+    endP: 0.636,
   },
   {
-    id: 'qualify',
-    num: '02',
-    label: 'Qualify',
-    caption: 'Deterministic rules block free domains and enforce 2/2 fit criteria.',
-    tint: 'radial-gradient(ellipse 75% 60% at 50% 45%, rgba(34, 211, 238, 0.22), transparent 72%)',
-    gridPattern:
-      'linear-gradient(90deg, rgba(34, 211, 238, 0.08) 1px, transparent 1px)',
+    id: 'buying-window',
+    label: 'Buying Window',
+    side: 'right' as const,
+    posClass:
+      'left-[calc(50%+48px)] top-[calc(50%-6svh)] sm:left-[calc(50%+19.5svh)]',
+    startP: 0.634,
+    endP: 0.696,
   },
   {
-    id: 'validate',
-    num: '03',
-    label: 'Validate',
-    caption: 'Schema & SQLite number grounding checks guard every AI second opinion.',
-    tint: 'radial-gradient(ellipse 75% 60% at 50% 45%, rgba(129, 140, 248, 0.22), transparent 72%)',
-    gridPattern:
-      'linear-gradient(rgba(129, 140, 248, 0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(129, 140, 248, 0.07) 1px, transparent 1px)',
+    id: 'intent-signals',
+    label: 'Intent Signals',
+    side: 'left' as const,
+    posClass:
+      'right-[calc(50%+50px)] top-[calc(50%+6svh)] sm:right-[calc(50%+20svh)]',
+    startP: 0.694,
+    endP: 0.756,
   },
   {
-    id: 'route',
-    num: '04',
-    label: 'Route & CRM',
-    caption: 'Commits to HubSpot as Imported and alerts Slack owners before About.',
-    tint: 'radial-gradient(ellipse 75% 60% at 50% 45%, rgba(52, 211, 153, 0.22), transparent 72%)',
-    gridPattern:
-      'radial-gradient(rgba(52, 211, 153, 0.14) 1px, transparent 1px)',
+    id: 'qualified-accounts',
+    label: 'Qualified Accounts',
+    side: 'right' as const,
+    posClass:
+      'left-[calc(50%+48px)] top-[calc(50%+11svh)] sm:left-[calc(50%+19.5svh)]',
+    startP: 0.754,
+    endP: 0.814,
+  },
+] as const;
+
+const REACH_CALLOUTS = [
+  {
+    id: 'right-timing',
+    label: 'Right Timing',
+    side: 'left' as const,
+    posClass:
+      'right-[calc(50%+48px)] top-[calc(50%-9svh)] sm:right-[calc(50%+18.5svh)]',
+    startP2: 0.13,
+    endP2: 0.28,
+  },
+  {
+    id: 'context-match',
+    label: 'Context Match',
+    side: 'right' as const,
+    posClass:
+      'left-[calc(50%+48px)] top-[calc(50%-5svh)] sm:left-[calc(50%+18.5svh)]',
+    startP2: 0.35,
+    endP2: 0.5,
+  },
+  {
+    id: 'cut-through-noise',
+    label: 'Cut Through Noise',
+    side: 'left' as const,
+    posClass:
+      'right-[calc(50%+50px)] top-[calc(50%+7svh)] sm:right-[calc(50%+19svh)]',
+    startP2: 0.56,
+    endP2: 0.71,
+  },
+  {
+    id: 'attention-captured',
+    label: 'Attention Captured',
+    side: 'right' as const,
+    posClass:
+      'left-[calc(50%+48px)] top-[calc(50%+9svh)] sm:left-[calc(50%+19.5svh)]',
+    startP2: 0.76,
+    endP2: 0.91,
   },
 ] as const;
 
@@ -146,17 +217,25 @@ export function SignalHero({ palette }: SignalHeroProps) {
   const ambientFarParallaxRef = useRef<HTMLDivElement>(null);
   const ambientNearParallaxRef = useRef<HTMLDivElement>(null);
   const openingHudRef = useRef<HTMLDivElement>(null);
+  const openingGlowRef = useRef<HTMLDivElement>(null);
   const openingRuleRef = useRef<HTMLSpanElement>(null);
   const stageBackdropRef = useRef<HTMLDivElement>(null);
+  const stageWarmBackdropRef = useRef<HTMLDivElement>(null);
   const stageHudRef = useRef<HTMLDivElement>(null);
-  const stageNumRef = useRef<HTMLSpanElement>(null);
-  const stageLabelRef = useRef<HTMLSpanElement>(null);
-  const stageCaptionRef = useRef<HTMLParagraphElement>(null);
-  const stageBarRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const stage0FillRef = useRef<HTMLSpanElement>(null);
-  const lastStageIdxRef = useRef(0);
+  const stage2BackdropRef = useRef<HTMLDivElement>(null);
+  const stage2AwakenBackdropRef = useRef<HTMLDivElement>(null);
+  const stage2HudRef = useRef<HTMLDivElement>(null);
+  const stage2FillRef = useRef<HTMLSpanElement>(null);
+  const marketMarkerRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const marketLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const marketPillRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const reachMarkerRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const reachLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const reachPillRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const shockwaveRef = useRef<HTMLDivElement>(null);
   const emergeArcRef = useRef<SVGPathElement>(null);
+  const mobileEmergeArcRef = useRef<SVGPathElement>(null);
   const burstTagRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const ambientTagRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const ambientTlsRef = useRef<gsap.core.Timeline[]>([]);
@@ -188,7 +267,8 @@ export function SignalHero({ palette }: SignalHeroProps) {
     if (ambientStartedRef.current || interactionRef.current.reducedMotion) return;
     ambientStartedRef.current = true;
     if (ambientLayerRef.current) {
-      const fade = 1 - Math.max(0, Math.min(1, (interactionRef.current.scrollProgress - 0.45) / 0.1));
+      const pOpen = interactionRef.current.scrollProgress / OPEN_SHARE;
+      const fade = 1 - Math.max(0, Math.min(1, (pOpen - 0.45) / 0.1));
       ambientLayerRef.current.style.opacity = fade.toFixed(3);
     }
     ambientTlsRef.current.forEach((tl, idx) => {
@@ -302,9 +382,11 @@ export function SignalHero({ palette }: SignalHeroProps) {
       interactionRef.current.reducedMotion = true;
       interactionRef.current.scrollProgress = 0;
       setReducedMotion(true);
-      if (emergeArcRef.current) {
-        emergeArcRef.current.style.strokeDasharray = 'none';
-        emergeArcRef.current.style.strokeDashoffset = '0';
+      for (const pEl of [emergeArcRef.current, mobileEmergeArcRef.current]) {
+        if (!pEl) continue;
+        pEl.style.strokeDasharray = 'none';
+        pEl.style.strokeDashoffset = '0';
+        pEl.style.opacity = '1';
       }
       if (ambientFarParallaxRef.current) {
         ambientFarParallaxRef.current.style.transform = 'none';
@@ -320,14 +402,16 @@ export function SignalHero({ palette }: SignalHeroProps) {
 
       const ctx = gsap.context(() => {
         const arcEl = emergeArcRef.current;
-        const arcLen = arcEl ? arcEl.getTotalLength() : 0;
+        const mobArcEl = mobileEmergeArcRef.current;
 
-        if (arcEl) {
-          arcEl.style.strokeDasharray = `${arcLen}`;
-          arcEl.style.strokeDashoffset = `${arcLen}`;
+        for (const pEl of [arcEl, mobArcEl]) {
+          if (!pEl) continue;
+          pEl.style.strokeDasharray = '1';
+          pEl.style.strokeDashoffset = '1';
+          pEl.style.opacity = '0';
         }
 
-        // Single GSAP ScrollTrigger across ~400vh spacer driving orbital motion -> 3D core vortex plunge -> Apache Tears universe
+        // Single GSAP ScrollTrigger across 1950vh spacer: Opening -> Stage 01 Target -> Stage 02 Reach ("The Shielded Eclipse")
         gsap.to(interactionRef.current, {
           scrollProgress: 1,
           ease: 'none',
@@ -335,65 +419,133 @@ export function SignalHero({ palette }: SignalHeroProps) {
             trigger: spacerEl,
             start: 'top top',
             end: 'bottom bottom',
-            scrub: 1,
+            scrub: 1.4,
             onUpdate: (self) => {
               const p = self.progress;
+              const p1 = Math.min(1, p * STAGE1_SCROLL_SCALE);
+              const pOpen = p1 / OPEN_SHARE;
+              const stage2StartP = 0.855 / STAGE1_SCROLL_SCALE;
+              const p2 = Math.max(0, Math.min(1, (p - stage2StartP) / (1 - stage2StartP)));
+              const inStage2 = p * STAGE1_SCROLL_SCALE >= 0.855;
+
+              spaceAudio.setJourneyProgress(p);
 
               // Keep drifting chips visible & parallaxing through orbital shots, then fade cleanly before 3D plunge
               if (ambientLayerRef.current && ambientStartedRef.current) {
-                const chipAlpha = 1 - Math.max(0, Math.min(1, (p - 0.44) / 0.08));
+                const chipAlpha = 1 - Math.max(0, Math.min(1, (pOpen - 0.44) / 0.08));
                 ambientLayerRef.current.style.opacity = chipAlpha.toFixed(3);
               }
 
               // Opening readout tracks progress then fades out before blackhole breach
               if (openingRuleRef.current) {
-                openingRuleRef.current.style.transform = `scaleX(${Math.max(0.06, Math.min(1, p / 0.48)).toFixed(3)})`;
+                openingRuleRef.current.style.transform = `scaleX(${Math.max(0.06, Math.min(1, pOpen / 0.48)).toFixed(3)})`;
               }
+              const openFade = 1 - Math.max(0, Math.min(1, (pOpen - 0.42) / 0.1));
               if (openingHudRef.current) {
-                const openFade = 1 - Math.max(0, Math.min(1, (p - 0.42) / 0.1));
                 openingHudRef.current.style.opacity = openFade.toFixed(3);
               }
+              if (openingGlowRef.current) {
+                openingGlowRef.current.style.opacity = (0.26 * openFade).toFixed(3);
+              }
 
-              // Cosmic Pipeline Stage Backdrops & HUD inside Apache Tears universe (0.61 -> 0.99) via refs only
-              const stageIn = Math.max(0, Math.min(1, (p - 0.61) / 0.05));
-              const stageOut = 1 - Math.max(0, Math.min(1, (p - 0.94) / 0.06));
-              const stageAlpha = stageIn * stageOut;
+              // Stage 01 (Target) backdrop & bottom-left editorial readout (p1: 0.188 -> 0.852)
+              const stage1In = Math.max(0, Math.min(1, (p1 - 0.188) / 0.022));
+              const stage1Out = 1 - Math.max(0, Math.min(1, (p1 - 0.832) / 0.02));
+              const stage1Alpha = inStage2 ? 0 : stage1In * stage1Out;
               if (stageBackdropRef.current) {
-                stageBackdropRef.current.style.opacity = stageAlpha.toFixed(3);
+                stageBackdropRef.current.style.opacity = stage1Alpha.toFixed(3);
               }
               if (stageHudRef.current) {
-                stageHudRef.current.style.opacity = stageAlpha.toFixed(3);
+                stageHudRef.current.style.opacity = stage1Alpha.toFixed(3);
               }
 
-              // Fill segment 1 progressively during Stage 01 (0.61 -> 0.76)
+              // Subtle horizon backlight warmth as the distant Target Apache Tear locks & we orbit around it (p1: 0.55 -> 0.852)
+              const warmLock = inStage2
+                ? 0
+                : Math.max(0, Math.min(1, (p1 - 0.55) / 0.05)) * stage1Out;
+              if (stageWarmBackdropRef.current) {
+                stageWarmBackdropRef.current.style.opacity = warmLock.toFixed(3);
+              }
+
+              // Sequential Stage 01 orbital waypoint callouts
+              marketMarkerRefs.current.forEach((markerEl, idx) => {
+                if (!markerEl) return;
+                const m = MARKET_CALLOUTS[idx];
+                if (!m) return;
+                const appear = Math.max(0, Math.min(1, (p1 - m.startP) / 0.015));
+                const leave = 1 - Math.max(0, Math.min(1, (p1 - (m.endP - 0.015)) / 0.015));
+                const easedIn = 1 - Math.pow(1 - appear, 3);
+                const easedOut = leave * leave * (3 - 2 * leave);
+                const active = inStage2 ? 0 : easedIn * easedOut;
+                markerEl.style.opacity = active.toFixed(3);
+
+                const lineEl = marketLineRefs.current[idx];
+                if (lineEl) {
+                  lineEl.style.transform = `scaleX(${Math.max(0.05, active).toFixed(3)})`;
+                }
+                const pillEl = marketPillRefs.current[idx];
+                if (pillEl) {
+                  const shiftX = (1 - active) * (m.side === 'left' ? 8 : -8);
+                  pillEl.style.transform = `translate3d(${shiftX.toFixed(1)}px, 0, 0)`;
+                }
+              });
+
+              // Fill progress bar cleanly across Stage 01 Target (p1: 0.188 -> 0.848)
               if (stage0FillRef.current) {
-                const seg1 = Math.max(0, Math.min(1, (p - 0.61) / 0.15));
+                const seg1 = Math.max(0, Math.min(1, (p1 - 0.188) / 0.66));
                 stage0FillRef.current.style.transform = `scaleX(${seg1.toFixed(3)})`;
               }
 
-              const nextStageIdx =
-                p < 0.77 ? 0 : p < 0.85 ? 1 : p < 0.93 ? 2 : 3;
-              if (nextStageIdx !== lastStageIdxRef.current) {
-                lastStageIdxRef.current = nextStageIdx;
-                const st = COSMIC_STAGES[nextStageIdx] ?? COSMIC_STAGES[0];
-                if (stageNumRef.current) stageNumRef.current.textContent = st.num;
-                if (stageLabelRef.current) stageLabelRef.current.textContent = st.label;
-                if (stageCaptionRef.current) stageCaptionRef.current.textContent = st.caption;
-                if (stageBackdropRef.current) {
-                  stageBackdropRef.current.style.backgroundImage = `${st.tint}, ${st.gridPattern}`;
-                }
-                stageBarRefs.current.forEach((barEl, idx) => {
-                  if (!barEl || idx === 0) return;
-                  barEl.style.background =
-                    idx <= nextStageIdx ? 'var(--accent-core)' : 'var(--border-hairline)';
-                });
+              // Stage 02 (Reach — The Shielded Eclipse) backdrops, callouts & editorial readout (p2: 0.0 -> 1.0)
+              const stage2In = inStage2 ? Math.max(0, Math.min(1, p2 / 0.04)) : 0;
+              const stage2Out = 1 - Math.max(0, Math.min(1, (p2 - 0.96) / 0.035));
+              const stage2Alpha = stage2In * stage2Out;
+              if (stage2BackdropRef.current) {
+                stage2BackdropRef.current.style.opacity = stage2Alpha.toFixed(3);
+              }
+              const s2AwakenGlow = inStage2
+                ? Math.max(0, Math.min(1, (p2 - 0.72) / 0.14)) * stage2Out
+                : 0;
+              if (stage2AwakenBackdropRef.current) {
+                stage2AwakenBackdropRef.current.style.opacity = s2AwakenGlow.toFixed(3);
+              }
+              if (stage2HudRef.current) {
+                stage2HudRef.current.style.opacity = stage2Alpha.toFixed(3);
+              }
+              if (stage2FillRef.current) {
+                stage2FillRef.current.style.transform = `scaleX(${p2.toFixed(3)})`;
               }
 
-              // Bottom seam bridge connecting cleanly into About
-              const rawLine = Math.max(0, Math.min(1, (p - 0.89) / 0.11));
+              // Sequential Stage 02 Reach callouts across the 3 shield breaches & Attention Core awakening!
+              reachMarkerRefs.current.forEach((markerEl, idx) => {
+                if (!markerEl) return;
+                const rc = REACH_CALLOUTS[idx];
+                if (!rc) return;
+                const appear = Math.max(0, Math.min(1, (p2 - rc.startP2) / 0.025));
+                const leave = 1 - Math.max(0, Math.min(1, (p2 - (rc.endP2 - 0.025)) / 0.025));
+                const easedIn = 1 - Math.pow(1 - appear, 3);
+                const easedOut = leave * leave * (3 - 2 * leave);
+                const active = inStage2 ? easedIn * easedOut : 0;
+                markerEl.style.opacity = active.toFixed(3);
+
+                const lineEl = reachLineRefs.current[idx];
+                if (lineEl) {
+                  lineEl.style.transform = `scaleX(${Math.max(0.05, active).toFixed(3)})`;
+                }
+                const pillEl = reachPillRefs.current[idx];
+                if (pillEl) {
+                  const shiftX = (1 - active) * (rc.side === 'left' ? 8 : -8);
+                  pillEl.style.transform = `translate3d(${shiftX.toFixed(1)}px, 0, 0)`;
+                }
+              });
+
+              // Bottom seam bridge connecting cleanly into About (strictly hidden until p2 > 0.925)
+              const rawLine = inStage2 ? Math.max(0, Math.min(1, (p2 - 0.925) / 0.075)) : 0;
               const lineP = rawLine * rawLine * (3 - 2 * rawLine);
-              if (arcEl && arcLen > 0) {
-                arcEl.style.strokeDashoffset = `${(arcLen * (1 - lineP)).toFixed(2)}`;
+              for (const pEl of [arcEl, mobArcEl]) {
+                if (!pEl) continue;
+                pEl.style.strokeDashoffset = `${(1 - lineP).toFixed(4)}`;
+                pEl.style.opacity = lineP.toFixed(3);
               }
             },
           },
@@ -498,7 +650,9 @@ export function SignalHero({ palette }: SignalHeroProps) {
 
       // Smooth camera-matched parallax shift on near & far chip depth layers through orbital shots
       smoothParallaxP += (s.scrollProgress - smoothParallaxP) * (1 - Math.exp(-9.0 * dt));
-      const parallax = computeChipParallax(Math.min(0.48, smoothParallaxP));
+      const parallax = computeChipParallax(
+        Math.min(0.48, (smoothParallaxP * STAGE1_SCROLL_SCALE) / OPEN_SHARE),
+      );
       const ptrX = s.pointerX * 16;
       const ptrY = s.pointerY * 12;
 
@@ -582,21 +736,47 @@ export function SignalHero({ palette }: SignalHeroProps) {
       >
         <SpaceStarfield palette={palette} interactionRef={interactionRef} />
 
-        {/* Stage-specific atmospheric backdrop shifting cleanly inside Apache Tears universe */}
+        {/* Cold deep-space backdrop for Apache Tears universe + warm amber-gold Target Market glow */}
         <div
           ref={stageBackdropRef}
           aria-hidden="true"
           style={{
             opacity: 0,
-            backgroundImage: `${COSMIC_STAGES[0].tint}, ${COSMIC_STAGES[0].gridPattern}`,
-            backgroundSize: '100% 100%, 34px 34px',
-            transition: 'background-image 420ms ease',
+            backgroundImage: TARGET_STAGE.coldTint,
+          }}
+          className="pointer-events-none absolute inset-0 z-0"
+        />
+        <div
+          ref={stageWarmBackdropRef}
+          aria-hidden="true"
+          style={{
+            opacity: 0,
+            backgroundImage: TARGET_STAGE.warmTint,
+          }}
+          className="pointer-events-none absolute inset-0 z-0"
+        />
+        <div
+          ref={stage2BackdropRef}
+          aria-hidden="true"
+          style={{
+            opacity: 0,
+            backgroundImage: REACH_STAGE.eclipseTint,
+          }}
+          className="pointer-events-none absolute inset-0 z-0"
+        />
+        <div
+          ref={stage2AwakenBackdropRef}
+          aria-hidden="true"
+          style={{
+            opacity: 0,
+            backgroundImage: REACH_STAGE.awakenTint,
           }}
           className="pointer-events-none absolute inset-0 z-0"
         />
 
-        {/* Centered subtle ambient glow */}
+        {/* Centered subtle ambient glow (Opening monolith only — fades out cleanly on entering Stage 01) */}
         <div
+          ref={openingGlowRef}
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
@@ -781,83 +961,253 @@ export function SignalHero({ palette }: SignalHeroProps) {
           </p>
         </div>
 
-        {/* Cosmic Pipeline stage HUD inside Apache Tears universe */}
+        {/* Clean architectural leader-line callouts anchored to the Target Monolith bevels */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-20"
+        >
+          {MARKET_CALLOUTS.map((callout, idx) => (
+            <div
+              key={callout.id}
+              ref={(el) => {
+                marketMarkerRefs.current[idx] = el;
+              }}
+              style={{ opacity: 0 }}
+              className={`absolute flex items-center ${callout.posClass}`}
+            >
+              {callout.side === 'left' ? (
+                <>
+                  <span
+                    ref={(el) => {
+                      marketPillRefs.current[idx] = el;
+                    }}
+                    className="whitespace-nowrap rounded-full border border-white/16 bg-[#050811]/72 px-2.5 py-1 text-[11px] font-normal tracking-[-0.01em] text-[#F2F7FF] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-xs"
+                  >
+                    {callout.label}
+                  </span>
+                  <span
+                    ref={(el) => {
+                      marketLineRefs.current[idx] = el;
+                    }}
+                    style={{ transform: 'scaleX(0.05)' }}
+                    className="h-px w-4 origin-right bg-gradient-to-r from-white/30 to-cyan-200/85 sm:w-12"
+                  />
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full border border-[#030712]/90 bg-[#E0F2FE]"
+                    style={{
+                      boxShadow: '0 0 10px rgba(56, 189, 248, 0.95)',
+                    }}
+                  />
+                </>
+              ) : (
+                <>
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full border border-[#030712]/90 bg-[#FDE68A]"
+                    style={{
+                      boxShadow: '0 0 10px rgba(251, 191, 36, 0.95)',
+                    }}
+                  />
+                  <span
+                    ref={(el) => {
+                      marketLineRefs.current[idx] = el;
+                    }}
+                    style={{ transform: 'scaleX(0.05)' }}
+                    className="h-px w-4 origin-left bg-gradient-to-l from-white/30 to-amber-200/85 sm:w-12"
+                  />
+                  <span
+                    ref={(el) => {
+                      marketPillRefs.current[idx] = el;
+                    }}
+                    className="whitespace-nowrap rounded-full border border-white/16 bg-[#050811]/72 px-2.5 py-1 text-[11px] font-normal tracking-[-0.01em] text-[#F2F7FF] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-xs"
+                  >
+                    {callout.label}
+                  </span>
+                </>
+              )}
+            </div>
+          ))}
+          {REACH_CALLOUTS.map((callout, idx) => (
+            <div
+              key={callout.id}
+              ref={(el) => {
+                reachMarkerRefs.current[idx] = el;
+              }}
+              style={{ opacity: 0 }}
+              className={`absolute flex items-center ${callout.posClass}`}
+            >
+              {callout.side === 'left' ? (
+                <>
+                  <span
+                    ref={(el) => {
+                      reachPillRefs.current[idx] = el;
+                    }}
+                    className="whitespace-nowrap rounded-full border border-white/16 bg-[#050811]/72 px-2.5 py-1 text-[11px] font-normal tracking-[-0.01em] text-[#F2F7FF] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-xs"
+                  >
+                    {callout.label}
+                  </span>
+                  <span
+                    ref={(el) => {
+                      reachLineRefs.current[idx] = el;
+                    }}
+                    style={{ transform: 'scaleX(0.05)' }}
+                    className="h-px w-4 origin-right bg-gradient-to-r from-white/30 to-cyan-200/85 sm:w-12"
+                  />
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full border border-[#030712]/90 bg-[#E0F2FE]"
+                    style={{
+                      boxShadow: '0 0 10px rgba(56, 189, 248, 0.95)',
+                    }}
+                  />
+                </>
+              ) : (
+                <>
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full border border-[#030712]/90 bg-[#FDE68A]"
+                    style={{
+                      boxShadow: '0 0 10px rgba(251, 191, 36, 0.95)',
+                    }}
+                  />
+                  <span
+                    ref={(el) => {
+                      reachLineRefs.current[idx] = el;
+                    }}
+                    style={{ transform: 'scaleX(0.05)' }}
+                    className="h-px w-4 origin-left bg-gradient-to-l from-white/30 to-amber-200/85 sm:w-12"
+                  />
+                  <span
+                    ref={(el) => {
+                      reachPillRefs.current[idx] = el;
+                    }}
+                    className="whitespace-nowrap rounded-full border border-white/16 bg-[#050811]/72 px-2.5 py-1 text-[11px] font-normal tracking-[-0.01em] text-[#F2F7FF] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-xs"
+                  >
+                    {callout.label}
+                  </span>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* Bottom-left Stage 01 Target editorial chapter title */}
         <div
           ref={stageHudRef}
           aria-live="polite"
-          style={{ opacity: 0 }}
-          className="pointer-events-none absolute bottom-7 left-4 z-30 max-w-[330px] sm:bottom-10 sm:left-10"
+          style={{
+            opacity: 0,
+            textShadow: '0 4px 24px rgba(2, 4, 10, 0.85)',
+          }}
+          className="pointer-events-none absolute bottom-7 left-4 z-30 max-w-[min(500px,84vw)] sm:bottom-10 sm:left-10"
         >
-          <div className="glass-surface rounded-2xl border-hairline bg-[#040710]/92 px-4 py-3 shadow-[0_12px_32px_rgba(0,0,0,0.72)]">
-            <div className="flex items-center gap-2 font-mono text-[11px] text-signal">
-              <span ref={stageNumRef}>{COSMIC_STAGES[0].num}</span>
-              <span className="text-ink-faint">—</span>
-              <span ref={stageLabelRef} className="uppercase tracking-[0.12em]">
-                {COSMIC_STAGES[0].label}
-              </span>
-            </div>
-            <p ref={stageCaptionRef} className="mt-1.5 text-xs leading-relaxed text-ink">
-              {COSMIC_STAGES[0].caption}
-            </p>
-            <div className="mt-2.5 flex gap-1.5" aria-hidden="true">
-              {COSMIC_STAGES.map((st, idx) =>
-                idx === 0 ? (
-                  <span
-                    key={st.id}
-                    ref={(el) => {
-                      stageBarRefs.current[0] = el;
-                    }}
-                    className="relative h-0.5 flex-1 overflow-hidden rounded-full bg-hairline"
-                  >
-                    <span
-                      ref={stage0FillRef}
-                      className="absolute inset-0 origin-left rounded-full"
-                      style={{
-                        background: 'var(--accent-core)',
-                        transform: 'scaleX(0)',
-                      }}
-                    />
-                  </span>
-                ) : (
-                  <span
-                    key={st.id}
-                    ref={(el) => {
-                      stageBarRefs.current[idx] = el;
-                    }}
-                    className="h-0.5 flex-1 rounded-full transition-colors duration-300"
-                    style={{
-                      background: 'var(--border-hairline)',
-                    }}
-                  />
-                ),
-              )}
-            </div>
+          <div className="flex items-center gap-3 font-mono text-xs text-ink-muted">
+            <span className="text-signal">{TARGET_STAGE.num}</span>
+            <span className="relative h-px w-14 overflow-hidden bg-hairline">
+              <span
+                ref={stage0FillRef}
+                className="absolute inset-0 origin-left"
+                style={{
+                  background: 'var(--accent-core)',
+                  transform: 'scaleX(0)',
+                }}
+              />
+            </span>
+            <span className="uppercase tracking-[0.12em]">
+              {TARGET_STAGE.label}
+            </span>
           </div>
+
+          <h2 className="mt-2.5 text-2xl font-light tracking-[-0.03em] leading-[1.06] text-ink sm:text-4xl">
+            {TARGET_STAGE.caption}
+          </h2>
+
+          <p className="mt-2 max-w-[38ch] text-xs leading-relaxed text-ink-muted sm:text-sm">
+            {TARGET_STAGE.subtitle}
+          </p>
         </div>
 
-        {/* Bottom seam bridge connecting thin falling tail seamlessly into About */}
+        {/* Bottom-left Stage 02 Reach editorial chapter title (The Shielded Eclipse!) */}
+        <div
+          ref={stage2HudRef}
+          aria-live="polite"
+          style={{
+            opacity: 0,
+            textShadow: '0 4px 24px rgba(2, 4, 10, 0.85)',
+          }}
+          className="pointer-events-none absolute bottom-7 left-4 z-30 max-w-[min(520px,84vw)] sm:bottom-10 sm:left-10"
+        >
+          <div className="flex items-center gap-3 font-mono text-xs text-ink-muted">
+            <span className="text-signal">{REACH_STAGE.num}</span>
+            <span className="relative h-px w-14 overflow-hidden bg-hairline">
+              <span
+                ref={stage2FillRef}
+                className="absolute inset-0 origin-left"
+                style={{
+                  background: 'var(--accent-core)',
+                  transform: 'scaleX(0)',
+                }}
+              />
+            </span>
+            <span className="uppercase tracking-[0.12em]">
+              {REACH_STAGE.label}
+            </span>
+          </div>
+
+          <h2 className="mt-2.5 text-2xl font-light tracking-[-0.03em] leading-[1.06] text-ink sm:text-4xl">
+            {REACH_STAGE.caption}
+          </h2>
+
+          <p className="mt-2 max-w-[40ch] text-xs leading-relaxed text-ink-muted sm:text-sm">
+            {REACH_STAGE.subtitle}
+          </p>
+        </div>
+
+        {/* Bottom seam bridge connecting thin falling tail seamlessly into About (M532,0 desktop / M122,0 mobile) */}
         <svg
           aria-hidden="true"
-          viewBox="0 0 360 120"
+          viewBox="0 0 1200 120"
           preserveAspectRatio="none"
-          className="pointer-events-none absolute bottom-0 top-[84svh] left-1/2 z-20 h-[16svh] w-[360px] -translate-x-1/2 overflow-visible"
+          className="pointer-events-none absolute bottom-0 top-[84svh] left-0 z-20 hidden h-[16svh] w-full overflow-visible lg:block"
         >
           <defs>
-            <linearGradient id="heroCurveGrad" x1="50%" y1="0%" x2="20%" y2="100%">
+            <linearGradient id="heroCurveGrad" x1="50%" y1="0%" x2="44%" y2="100%">
               <stop offset="0%" stopColor="#A5F3FC" stopOpacity="0" />
               <stop offset="35%" stopColor="#22D3EE" stopOpacity="0.85" />
-              <stop offset="100%" stopColor="#3B82F6" stopOpacity="1" />
+              <stop offset="100%" stopColor="var(--accent-core)" stopOpacity="1" />
             </linearGradient>
           </defs>
           <path
             ref={emergeArcRef}
-            d="M150,0 C134,48 118,84 112,120"
+            d="M558,0 C546,48 536,84 532,120"
+            pathLength={1}
             fill="none"
             stroke="url(#heroCurveGrad)"
             strokeWidth="2.5"
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
-            style={{ filter: 'drop-shadow(0 0 8px var(--core-bloom))' }}
+            style={{
+              opacity: 0,
+              filter: 'drop-shadow(0 0 8px var(--core-bloom))',
+            }}
+          />
+        </svg>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 390 120"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute bottom-0 top-[84svh] left-0 z-20 block h-[16svh] w-full overflow-visible lg:hidden"
+        >
+          <path
+            ref={mobileEmergeArcRef}
+            d="M148,0 C136,48 126,84 122,120"
+            pathLength={1}
+            fill="none"
+            stroke="url(#heroCurveGrad)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+            style={{
+              opacity: 0,
+              filter: 'drop-shadow(0 0 8px var(--core-bloom))',
+            }}
           />
         </svg>
 
@@ -868,9 +1218,9 @@ export function SignalHero({ palette }: SignalHeroProps) {
         ) : null}
       </section>
 
-      {/* Tall 400vh invisible scroll spacer driving orbit shots + blackhole plunge + Apache Tears pipeline flight */}
+      {/* Tall 1950vh invisible scroll spacer: Opening -> Stage 01 Target -> Stage 02 Reach ("The Shielded Eclipse") */}
       {!reducedMotion ? (
-        <div aria-hidden="true" className="pointer-events-none h-[400vh] w-full" />
+        <div aria-hidden="true" className="pointer-events-none h-[1950vh] w-full" />
       ) : null}
     </div>
   );

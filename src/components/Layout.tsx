@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { parsePaletteParam } from '../data/palettes';
 import { SITE_META } from '../data/portfolio';
+import { SoundToggle } from './SoundToggle';
 
 interface LayoutProps {
   children: ReactNode;
@@ -266,6 +267,8 @@ export function Layout({ children }: LayoutProps) {
       <main id="main-content" className="mx-auto w-full flex-1">
         {children}
       </main>
+
+      <SoundToggle />
 
       <footer className="border-t border-hairline bg-canvas/85 backdrop-blur-sm">
         <div className="mx-auto flex max-w-[1160px] flex-col gap-3 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-8">
