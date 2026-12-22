@@ -112,38 +112,6 @@
   --core-bloom-hot: rgba(255, 210, 120, 0.62);
 }
 
-/* Light theme toggled via upper-left pull-string lamp */
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg-canvas: #F3F6FB;
-  --bg-surface: rgba(255, 255, 255, 0.88);
-  --bg-surface-muted: rgba(235, 242, 252, 0.92);
-  --bg-metric-card: linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 244, 255, 0.94) 100%);
-  --border-hairline: rgba(15, 23, 42, 0.11);
-  --border-hairline-strong: rgba(2, 132, 199, 0.36);
-  --text-primary: #0B1324;
-  --text-secondary: #3C4F6B;
-  --text-faint: #5D728F;
-
-  --signal-from: #1D4ED8;
-  --signal-mid: #0284C7;
-  --signal-to: #059669;
-  --accent-core: #0369A1;
-  --accent-soft: rgba(2, 132, 199, 0.1);
-
-  --metric-num-from: #0B1324;
-  --metric-num-mid: #1D4ED8;
-  --metric-num-to: #0284C7;
-
-  --nebula-a: rgba(59, 130, 246, 0.14);
-  --nebula-b: rgba(14, 165, 233, 0.1);
-  --nebula-c: rgba(16, 185, 129, 0.08);
-  --core-bloom: rgba(2, 132, 199, 0.28);
-  --core-bloom-hot: rgba(14, 165, 233, 0.42);
-  --glass-shadow: 0 14px 36px rgba(15, 23, 42, 0.08);
-  --glass-rim: rgba(255, 255, 255, 0.9);
-}
-
 @layer base {
   html {
     background-color: var(--bg-canvas);

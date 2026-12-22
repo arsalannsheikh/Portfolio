@@ -3,13 +3,12 @@ import type { ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { parsePaletteParam } from '../data/palettes';
 import { SITE_META } from '../data/portfolio';
+import { stageMode } from '../lib/stageMode';
 import { SoundToggle } from './SoundToggle';
 
 interface LayoutProps {
   children: ReactNode;
 }
-
-type ThemeMode = 'dark' | 'light';
 
 const PILL_NAV_ITEMS = [
   { label: 'About', hash: '#about' },
@@ -22,7 +21,9 @@ const PILL_NAV_ITEMS = [
 
 export function Layout({ children }: LayoutProps) {
   const [agentNoticeOpen, setAgentNoticeOpen] = useState(false);
-  const [theme, setTheme] = useState<ThemeMode>('dark');
+  const [stagesEnabled, setStagesEnabled] = useState<boolean>(() =>
+    stageMode.isEnabled(),
+  );
 
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -34,12 +35,8 @@ export function Layout({ children }: LayoutProps) {
   }, [activePalette]);
 
   useEffect(() => {
-    if (theme === 'light') {
-      document.documentElement.dataset.theme = 'light';
-    } else {
-      delete document.documentElement.dataset.theme;
-    }
-  }, [theme]);
+    return stageMode.subscribe(setStagesEnabled);
+  }, []);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -67,8 +64,6 @@ export function Layout({ children }: LayoutProps) {
       target.scrollIntoView({ behavior: 'smooth' });
     }
   }, [location.pathname, location.hash]);
-
-  const isLight = theme === 'light';
 
   return (
     <div className="flex min-h-svh flex-col">
@@ -175,66 +170,56 @@ export function Layout({ children }: LayoutProps) {
             </button>
           </nav>
 
-          {/* Upper-Right: Smooth Creative Orbital Eclipse Theme Toggle */}
+          {/* Upper-Right: 3D Stages / Direct-to-About Toggle */}
           <div className="pointer-events-auto flex shrink-0 items-center">
             <button
               type="button"
-              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-              aria-pressed={isLight}
+              onClick={() => stageMode.toggle()}
+              aria-pressed={stagesEnabled}
               aria-label={
-                isLight
-                  ? 'Switch to dark space theme'
-                  : 'Switch to crisp light theme'
+                stagesEnabled
+                  ? 'Skip 3D scroll stages and go straight from Obsidian Core to About'
+                  : 'Enable 3D scroll stages'
               }
-              title="Toggle Dark / Light theme"
-              className="glass-surface group relative flex h-9 w-[66px] cursor-pointer items-center rounded-full p-1 transition-all duration-300 hover:border-hairline-strong focus-visible:outline-2"
+              title={
+                stagesEnabled
+                  ? 'Turn stages off — scroll straight to About after Obsidian Core'
+                  : 'Turn 3D scroll stages back on'
+              }
+              className="glass-surface group relative inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-2.5 transition-all duration-300 hover:border-hairline-strong focus-visible:outline-2 sm:px-3.5"
             >
-              {/* Subtle ambient star/sky backdrop inside capsule */}
+              {/* Miniature gliding orbital capsule track */}
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 overflow-hidden rounded-full"
+                className="relative flex h-4 w-7 items-center rounded-full border border-white/14 bg-[#050914]/85 p-0.5 transition-colors duration-300"
               >
                 <span
-                  className="absolute left-2.5 top-2 h-1 w-1 rounded-full transition-opacity duration-300"
+                  className="h-2.5 w-2.5 rounded-full transition-all duration-300"
                   style={{
-                    background: 'var(--accent-core)',
-                    opacity: isLight ? 0 : 0.8,
+                    transform: `translate3d(${stagesEnabled ? '11px' : '0px'}, 0, 0)`,
+                    transitionTimingFunction: 'cubic-bezier(0.22, 1.28, 0.36, 1)',
+                    background: stagesEnabled
+                      ? 'var(--accent-core)'
+                      : 'rgba(148, 163, 184, 0.45)',
+                    boxShadow: stagesEnabled
+                      ? '0 0 10px var(--core-bloom-hot)'
+                      : 'none',
                   }}
-                />
-                <span
-                  className="absolute left-5 bottom-2 h-0.5 w-0.5 rounded-full transition-opacity duration-300"
-                  style={{
-                    background: '#fff',
-                    opacity: isLight ? 0 : 0.65,
-                  }}
-                />
-                <span
-                  className="absolute right-2.5 top-2.5 h-1.5 w-3 rounded-full bg-sky-300/60 blur-[1px] transition-opacity duration-300"
-                  style={{ opacity: isLight ? 0.9 : 0 }}
                 />
               </span>
 
-              {/* Gliding Celestial Body (Obsidian Moon <-> Solar Orb) */}
+              <span className="hidden font-mono text-[11px] tracking-[0.04em] text-ink-muted transition-colors group-hover:text-ink sm:inline">
+                Stages{' '}
+                <span className={stagesEnabled ? 'text-signal' : 'text-ink-faint'}>
+                  {stagesEnabled ? 'on' : 'off'}
+                </span>
+              </span>
               <span
-                aria-hidden="true"
-                className="relative flex h-7 w-7 items-center justify-center rounded-full shadow-md"
-                style={{
-                  transform: `translate3d(${isLight ? '29px' : '0px'}, 0, 0)`,
-                  transition: 'transform 380ms cubic-bezier(0.22, 1.28, 0.36, 1)',
-                  background: isLight
-                    ? 'radial-gradient(circle at 35% 35%, #FEF08A 0%, #F59E0B 65%, #D97706 100%)'
-                    : 'radial-gradient(circle at 35% 35%, #334155 0%, #0B1324 72%, #050912 100%)',
-                  boxShadow: isLight
-                    ? '0 0 16px rgba(245, 158, 11, 0.7)'
-                    : '0 0 14px var(--core-bloom-hot)',
-                }}
+                className={`font-mono text-[10px] tracking-[0.04em] sm:hidden ${
+                  stagesEnabled ? 'text-signal' : 'text-ink-faint'
+                }`}
               >
-                {/* Eclipse crescent mask in dark mode; solar corona dots in light mode */}
-                {!isLight ? (
-                  <span className="h-3.5 w-3.5 translate-x-1 -translate-y-0.5 rounded-full bg-cyan-300/35 blur-[0.5px]" />
-                ) : (
-                  <span className="h-2.5 w-2.5 rounded-full bg-white/75 blur-[1px]" />
-                )}
+                3D
               </span>
             </button>
           </div>

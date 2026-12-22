@@ -83,7 +83,6 @@ export function SpaceStarfield({
       if (!ctx || width === 0 || height === 0) return;
 
       const s = interactionRef.current;
-      const isLightTheme = document.documentElement.dataset.theme === 'light';
       ctx.clearRect(0, 0, width, height);
 
       for (let i = 0; i < stars.length; i += 1) {
@@ -96,9 +95,7 @@ export function SpaceStarfield({
           : 0.68 + Math.sin(elapsed * star.twinkleSpeed + star.phase) * 0.32;
         const alpha = Math.min(1, star.alpha * twinkle);
 
-        ctx.fillStyle = isLightTheme
-          ? `rgba(15, 42, 84, ${(alpha * 0.25).toFixed(3)})`
-          : `rgba(232, 244, 255, ${alpha.toFixed(3)})`;
+        ctx.fillStyle = `rgba(232, 244, 255, ${alpha.toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(px, py, star.size, 0, Math.PI * 2);
         ctx.fill();

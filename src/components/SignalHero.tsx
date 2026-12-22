@@ -13,8 +13,9 @@ import type {
 import { AMBIENT_DRIFT_TERMS, BURST_SIGNAL_TAGS } from '../data/heroField';
 import type { AmbientSignalTerm } from '../data/heroField';
 import type { PaletteId } from '../data/palettes';
-import { gsap, registerGsapPlugins } from '../lib/gsap';
+import { gsap, registerGsapPlugins, ScrollTrigger } from '../lib/gsap';
 import { spaceAudio } from '../lib/spaceAudio';
+import { stageMode } from '../lib/stageMode';
 import { SpaceStarfield } from './SpaceStarfield';
 import type { RouterInteractionState } from './SpaceStarfield';
 
@@ -26,10 +27,10 @@ interface SignalHeroProps {
   palette: PaletteId;
 }
 
-// Matches ObsidianRock3D (1950vh total spacer):
-// p1 = p * (1950 / 1320) keeps Opening (252vh) + Stage 01 Target (876vh) 100% pixel-identical in physical scroll speed,
-// while giving Stage 02 Reach ("The Shielded Eclipse") a full cinematic 822vh journey (p2: 0 -> 1)!
-const STAGE1_SCROLL_SCALE = 1950 / 1320;
+// Matches ObsidianRock3D (1500vh total spacer):
+// p1 = p * (1500 / 1320) keeps Opening (252vh) + Stage 01 Target (876vh) 100% pixel-identical in physical scroll speed,
+// while keeping Stage 02 Reach ("Breaking Above the Storm Clouds") short, punchy & cinematic (~372vh, p2: 0 -> 1)!
+const STAGE1_SCROLL_SCALE = 1500 / 1320;
 const OPEN_SHARE = 0.303;
 
 const TARGET_STAGE = {
@@ -47,13 +48,13 @@ const TARGET_STAGE = {
 const REACH_STAGE = {
   num: '02',
   label: 'Reach',
-  caption: 'Earn their attention.',
+  caption: 'Rise above the noise.',
   subtitle:
-    'Most noise bounces off closed walls. One timed signal threads the opening and wakes the account.',
+    'Heavy storm static drowns generic outreach. One clear signal breaks into open sky and earns attention.',
   eclipseTint:
-    'radial-gradient(ellipse 66% 48% at 50% 46%, rgba(36, 18, 68, 0.11), rgba(12, 8, 28, 0.05) 50%, transparent 72%)',
+    'radial-gradient(ellipse 68% 50% at 50% 48%, rgba(16, 24, 48, 0.14), rgba(8, 12, 26, 0.06) 52%, transparent 74%)',
   awakenTint:
-    'radial-gradient(ellipse 54% 42% at 50% 50%, rgba(245, 158, 11, 0.11), rgba(56, 189, 248, 0.07) 46%, transparent 70%)',
+    'radial-gradient(ellipse 62% 46% at 50% 46%, rgba(245, 158, 11, 0.14), rgba(234, 88, 12, 0.07) 48%, transparent 72%)',
 } as const;
 
 const MARKET_CALLOUTS = [
@@ -97,40 +98,31 @@ const MARKET_CALLOUTS = [
 
 const REACH_CALLOUTS = [
   {
-    id: 'right-timing',
-    label: 'Right Timing',
+    id: 'break-through-noise',
+    label: 'Break Through Noise',
     side: 'left' as const,
     posClass:
-      'right-[calc(50%+48px)] top-[calc(50%-9svh)] sm:right-[calc(50%+18.5svh)]',
-    startP2: 0.13,
-    endP2: 0.28,
+      'right-[calc(50%+44px)] top-[calc(50%-6svh)] sm:right-[calc(50%+17svh)]',
+    startP2: 0.22,
+    endP2: 0.45,
   },
   {
-    id: 'context-match',
-    label: 'Context Match',
+    id: 'right-channel-timing',
+    label: 'Right Channel & Timing',
     side: 'right' as const,
     posClass:
-      'left-[calc(50%+48px)] top-[calc(50%-5svh)] sm:left-[calc(50%+18.5svh)]',
-    startP2: 0.35,
-    endP2: 0.5,
-  },
-  {
-    id: 'cut-through-noise',
-    label: 'Cut Through Noise',
-    side: 'left' as const,
-    posClass:
-      'right-[calc(50%+50px)] top-[calc(50%+7svh)] sm:right-[calc(50%+19svh)]',
-    startP2: 0.56,
-    endP2: 0.71,
+      'left-[calc(50%+44px)] top-[calc(50%-9svh)] sm:left-[calc(50%+17.5svh)]',
+    startP2: 0.47,
+    endP2: 0.68,
   },
   {
     id: 'attention-captured',
     label: 'Attention Captured',
     side: 'right' as const,
     posClass:
-      'left-[calc(50%+48px)] top-[calc(50%+9svh)] sm:left-[calc(50%+19.5svh)]',
-    startP2: 0.76,
-    endP2: 0.91,
+      'left-[calc(50%+48px)] top-[calc(50%+4svh)] sm:left-[calc(50%+18.5svh)]',
+    startP2: 0.71,
+    endP2: 0.9,
   },
 ] as const;
 
@@ -259,15 +251,23 @@ export function SignalHero({ palette }: SignalHeroProps) {
     if (typeof window === 'undefined') return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   });
+  const [stagesEnabled, setStagesEnabled] = useState<boolean>(() =>
+    stageMode.isEnabled(),
+  );
   const [hasFired, setHasFired] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [loaderHidden, setLoaderHidden] = useState(false);
+
+  useEffect(() => {
+    return stageMode.subscribe(setStagesEnabled);
+  }, []);
 
   const launchAmbientSignals = useCallback(() => {
     if (ambientStartedRef.current || interactionRef.current.reducedMotion) return;
     ambientStartedRef.current = true;
     if (ambientLayerRef.current) {
-      const pOpen = interactionRef.current.scrollProgress / OPEN_SHARE;
+      const p1 = Math.min(1, interactionRef.current.scrollProgress * STAGE1_SCROLL_SCALE);
+      const pOpen = p1 / OPEN_SHARE;
       const fade = 1 - Math.max(0, Math.min(1, (pOpen - 0.45) / 0.1));
       ambientLayerRef.current.style.opacity = fade.toFixed(3);
     }
@@ -369,12 +369,12 @@ export function SignalHero({ palette }: SignalHeroProps) {
     });
   }, []);
 
+  // Mount-once setup: reduced-motion media query, continuous ambient GTM chips, IntersectionObserver & pointer/parallax loop
   useEffect(() => {
     registerGsapPlugins();
 
     const spacerEl = spacerRef.current;
-    const heroEl = heroRef.current;
-    if (!spacerEl || !heroEl) return;
+    if (!spacerEl) return;
 
     const mm = gsap.matchMedia();
 
@@ -382,12 +382,6 @@ export function SignalHero({ palette }: SignalHeroProps) {
       interactionRef.current.reducedMotion = true;
       interactionRef.current.scrollProgress = 0;
       setReducedMotion(true);
-      for (const pEl of [emergeArcRef.current, mobileEmergeArcRef.current]) {
-        if (!pEl) continue;
-        pEl.style.strokeDasharray = 'none';
-        pEl.style.strokeDashoffset = '0';
-        pEl.style.opacity = '1';
-      }
       if (ambientFarParallaxRef.current) {
         ambientFarParallaxRef.current.style.transform = 'none';
       }
@@ -401,156 +395,6 @@ export function SignalHero({ palette }: SignalHeroProps) {
       setReducedMotion(false);
 
       const ctx = gsap.context(() => {
-        const arcEl = emergeArcRef.current;
-        const mobArcEl = mobileEmergeArcRef.current;
-
-        for (const pEl of [arcEl, mobArcEl]) {
-          if (!pEl) continue;
-          pEl.style.strokeDasharray = '1';
-          pEl.style.strokeDashoffset = '1';
-          pEl.style.opacity = '0';
-        }
-
-        // Single GSAP ScrollTrigger across 1950vh spacer: Opening -> Stage 01 Target -> Stage 02 Reach ("The Shielded Eclipse")
-        gsap.to(interactionRef.current, {
-          scrollProgress: 1,
-          ease: 'none',
-          scrollTrigger: {
-            trigger: spacerEl,
-            start: 'top top',
-            end: 'bottom bottom',
-            scrub: 1.4,
-            onUpdate: (self) => {
-              const p = self.progress;
-              const p1 = Math.min(1, p * STAGE1_SCROLL_SCALE);
-              const pOpen = p1 / OPEN_SHARE;
-              const stage2StartP = 0.855 / STAGE1_SCROLL_SCALE;
-              const p2 = Math.max(0, Math.min(1, (p - stage2StartP) / (1 - stage2StartP)));
-              const inStage2 = p * STAGE1_SCROLL_SCALE >= 0.855;
-
-              spaceAudio.setJourneyProgress(p);
-
-              // Keep drifting chips visible & parallaxing through orbital shots, then fade cleanly before 3D plunge
-              if (ambientLayerRef.current && ambientStartedRef.current) {
-                const chipAlpha = 1 - Math.max(0, Math.min(1, (pOpen - 0.44) / 0.08));
-                ambientLayerRef.current.style.opacity = chipAlpha.toFixed(3);
-              }
-
-              // Opening readout tracks progress then fades out before blackhole breach
-              if (openingRuleRef.current) {
-                openingRuleRef.current.style.transform = `scaleX(${Math.max(0.06, Math.min(1, pOpen / 0.48)).toFixed(3)})`;
-              }
-              const openFade = 1 - Math.max(0, Math.min(1, (pOpen - 0.42) / 0.1));
-              if (openingHudRef.current) {
-                openingHudRef.current.style.opacity = openFade.toFixed(3);
-              }
-              if (openingGlowRef.current) {
-                openingGlowRef.current.style.opacity = (0.26 * openFade).toFixed(3);
-              }
-
-              // Stage 01 (Target) backdrop & bottom-left editorial readout (p1: 0.188 -> 0.852)
-              const stage1In = Math.max(0, Math.min(1, (p1 - 0.188) / 0.022));
-              const stage1Out = 1 - Math.max(0, Math.min(1, (p1 - 0.832) / 0.02));
-              const stage1Alpha = inStage2 ? 0 : stage1In * stage1Out;
-              if (stageBackdropRef.current) {
-                stageBackdropRef.current.style.opacity = stage1Alpha.toFixed(3);
-              }
-              if (stageHudRef.current) {
-                stageHudRef.current.style.opacity = stage1Alpha.toFixed(3);
-              }
-
-              // Subtle horizon backlight warmth as the distant Target Apache Tear locks & we orbit around it (p1: 0.55 -> 0.852)
-              const warmLock = inStage2
-                ? 0
-                : Math.max(0, Math.min(1, (p1 - 0.55) / 0.05)) * stage1Out;
-              if (stageWarmBackdropRef.current) {
-                stageWarmBackdropRef.current.style.opacity = warmLock.toFixed(3);
-              }
-
-              // Sequential Stage 01 orbital waypoint callouts
-              marketMarkerRefs.current.forEach((markerEl, idx) => {
-                if (!markerEl) return;
-                const m = MARKET_CALLOUTS[idx];
-                if (!m) return;
-                const appear = Math.max(0, Math.min(1, (p1 - m.startP) / 0.015));
-                const leave = 1 - Math.max(0, Math.min(1, (p1 - (m.endP - 0.015)) / 0.015));
-                const easedIn = 1 - Math.pow(1 - appear, 3);
-                const easedOut = leave * leave * (3 - 2 * leave);
-                const active = inStage2 ? 0 : easedIn * easedOut;
-                markerEl.style.opacity = active.toFixed(3);
-
-                const lineEl = marketLineRefs.current[idx];
-                if (lineEl) {
-                  lineEl.style.transform = `scaleX(${Math.max(0.05, active).toFixed(3)})`;
-                }
-                const pillEl = marketPillRefs.current[idx];
-                if (pillEl) {
-                  const shiftX = (1 - active) * (m.side === 'left' ? 8 : -8);
-                  pillEl.style.transform = `translate3d(${shiftX.toFixed(1)}px, 0, 0)`;
-                }
-              });
-
-              // Fill progress bar cleanly across Stage 01 Target (p1: 0.188 -> 0.848)
-              if (stage0FillRef.current) {
-                const seg1 = Math.max(0, Math.min(1, (p1 - 0.188) / 0.66));
-                stage0FillRef.current.style.transform = `scaleX(${seg1.toFixed(3)})`;
-              }
-
-              // Stage 02 (Reach — The Shielded Eclipse) backdrops, callouts & editorial readout (p2: 0.0 -> 1.0)
-              const stage2In = inStage2 ? Math.max(0, Math.min(1, p2 / 0.04)) : 0;
-              const stage2Out = 1 - Math.max(0, Math.min(1, (p2 - 0.96) / 0.035));
-              const stage2Alpha = stage2In * stage2Out;
-              if (stage2BackdropRef.current) {
-                stage2BackdropRef.current.style.opacity = stage2Alpha.toFixed(3);
-              }
-              const s2AwakenGlow = inStage2
-                ? Math.max(0, Math.min(1, (p2 - 0.72) / 0.14)) * stage2Out
-                : 0;
-              if (stage2AwakenBackdropRef.current) {
-                stage2AwakenBackdropRef.current.style.opacity = s2AwakenGlow.toFixed(3);
-              }
-              if (stage2HudRef.current) {
-                stage2HudRef.current.style.opacity = stage2Alpha.toFixed(3);
-              }
-              if (stage2FillRef.current) {
-                stage2FillRef.current.style.transform = `scaleX(${p2.toFixed(3)})`;
-              }
-
-              // Sequential Stage 02 Reach callouts across the 3 shield breaches & Attention Core awakening!
-              reachMarkerRefs.current.forEach((markerEl, idx) => {
-                if (!markerEl) return;
-                const rc = REACH_CALLOUTS[idx];
-                if (!rc) return;
-                const appear = Math.max(0, Math.min(1, (p2 - rc.startP2) / 0.025));
-                const leave = 1 - Math.max(0, Math.min(1, (p2 - (rc.endP2 - 0.025)) / 0.025));
-                const easedIn = 1 - Math.pow(1 - appear, 3);
-                const easedOut = leave * leave * (3 - 2 * leave);
-                const active = inStage2 ? easedIn * easedOut : 0;
-                markerEl.style.opacity = active.toFixed(3);
-
-                const lineEl = reachLineRefs.current[idx];
-                if (lineEl) {
-                  lineEl.style.transform = `scaleX(${Math.max(0.05, active).toFixed(3)})`;
-                }
-                const pillEl = reachPillRefs.current[idx];
-                if (pillEl) {
-                  const shiftX = (1 - active) * (rc.side === 'left' ? 8 : -8);
-                  pillEl.style.transform = `translate3d(${shiftX.toFixed(1)}px, 0, 0)`;
-                }
-              });
-
-              // Bottom seam bridge connecting cleanly into About (strictly hidden until p2 > 0.925)
-              const rawLine = inStage2 ? Math.max(0, Math.min(1, (p2 - 0.925) / 0.075)) : 0;
-              const lineP = rawLine * rawLine * (3 - 2 * rawLine);
-              for (const pEl of [arcEl, mobArcEl]) {
-                if (!pEl) continue;
-                pEl.style.strokeDashoffset = `${(1 - lineP).toFixed(4)}`;
-                pEl.style.opacity = lineP.toFixed(3);
-              }
-            },
-          },
-        });
-
         // Hold ambient chips inside center obsidian until it settles cleanly, then drift continuously
         const halfW = window.innerWidth * 0.46;
         const halfH = window.innerHeight * 0.42;
@@ -673,6 +517,236 @@ export function SignalHero({ palette }: SignalHeroProps) {
     };
   }, []);
 
+  // Scroll choreography binding: switches cleanly between Full 3D Stages (1950vh) and Direct-to-About (100svh Obsidian Core -> About)!
+  useEffect(() => {
+    registerGsapPlugins();
+
+    const spacerEl = spacerRef.current;
+    const heroEl = heroRef.current;
+    if (!spacerEl || !heroEl) return;
+
+    const arcEl = emergeArcRef.current;
+    const mobArcEl = mobileEmergeArcRef.current;
+
+    // Reset all stage overlays cleanly before binding active mode
+    function resetToOpeningRest() {
+      interactionRef.current.scrollProgress = 0;
+      spaceAudio.setJourneyProgress(0);
+      if (openingRuleRef.current) {
+        openingRuleRef.current.style.transform = 'scaleX(0.06)';
+      }
+      if (openingHudRef.current) {
+        openingHudRef.current.style.opacity = '1';
+      }
+      if (openingGlowRef.current) {
+        openingGlowRef.current.style.opacity = '0.26';
+      }
+      if (ambientLayerRef.current && ambientStartedRef.current) {
+        ambientLayerRef.current.style.opacity = '1';
+      }
+      for (const el of [
+        stageBackdropRef.current,
+        stageWarmBackdropRef.current,
+        stageHudRef.current,
+        stage2BackdropRef.current,
+        stage2AwakenBackdropRef.current,
+        stage2HudRef.current,
+      ]) {
+        if (el) el.style.opacity = '0';
+      }
+      marketMarkerRefs.current.forEach((el) => {
+        if (el) el.style.opacity = '0';
+      });
+      reachMarkerRefs.current.forEach((el) => {
+        if (el) el.style.opacity = '0';
+      });
+    }
+
+    if (reducedMotion) {
+      resetToOpeningRest();
+      for (const pEl of [arcEl, mobArcEl]) {
+        if (!pEl) continue;
+        pEl.style.strokeDasharray = 'none';
+        pEl.style.strokeDashoffset = '0';
+        pEl.style.opacity = '1';
+      }
+      return;
+    }
+
+    const ctx = gsap.context(() => {
+      for (const pEl of [arcEl, mobArcEl]) {
+        if (!pEl) continue;
+        pEl.style.strokeDasharray = '1';
+        pEl.style.strokeDashoffset = '1';
+        pEl.style.opacity = '0';
+      }
+
+      if (!stagesEnabled) {
+        // Direct mode: Obsidian Signal Core stays interactive at rest; scrolling down immediately brings up #about with a smooth connecting seam line!
+        resetToOpeningRest();
+        ScrollTrigger.create({
+          trigger: heroEl,
+          start: 'top top',
+          end: 'bottom 25%',
+          scrub: 0.35,
+          onUpdate: (self) => {
+            const raw = Math.max(0, Math.min(1, self.progress / 0.65));
+            const lineP = raw * raw * (3 - 2 * raw);
+            for (const pEl of [arcEl, mobArcEl]) {
+              if (!pEl) continue;
+              pEl.style.strokeDashoffset = `${(1 - lineP).toFixed(4)}`;
+              pEl.style.opacity = lineP.toFixed(3);
+            }
+          },
+        });
+        return;
+      }
+
+      // Full 3D Stages mode across 1950vh spacer: Opening -> Stage 01 Target -> Stage 02 Reach
+      gsap.to(interactionRef.current, {
+        scrollProgress: 1,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: spacerEl,
+          start: 'top top',
+          end: 'bottom bottom',
+          scrub: 1.4,
+          onUpdate: (self) => {
+            const p = self.progress;
+            const p1 = Math.min(1, p * STAGE1_SCROLL_SCALE);
+            const pOpen = p1 / OPEN_SHARE;
+            const stage2StartP = 0.855 / STAGE1_SCROLL_SCALE;
+            const p2 = Math.max(0, Math.min(1, (p - stage2StartP) / (1 - stage2StartP)));
+            const inStage2 = p * STAGE1_SCROLL_SCALE >= 0.855;
+
+            spaceAudio.setJourneyProgress(p);
+
+            if (ambientLayerRef.current && ambientStartedRef.current) {
+              const chipAlpha = 1 - Math.max(0, Math.min(1, (pOpen - 0.44) / 0.08));
+              ambientLayerRef.current.style.opacity = chipAlpha.toFixed(3);
+            }
+
+            if (openingRuleRef.current) {
+              openingRuleRef.current.style.transform = `scaleX(${Math.max(0.06, Math.min(1, pOpen / 0.48)).toFixed(3)})`;
+            }
+            const openFade = 1 - Math.max(0, Math.min(1, (pOpen - 0.42) / 0.1));
+            if (openingHudRef.current) {
+              openingHudRef.current.style.opacity = openFade.toFixed(3);
+            }
+            if (openingGlowRef.current) {
+              openingGlowRef.current.style.opacity = (0.26 * openFade).toFixed(3);
+            }
+
+            const stage1In = Math.max(0, Math.min(1, (p1 - 0.188) / 0.022));
+            const stage1Out = 1 - Math.max(0, Math.min(1, (p1 - 0.832) / 0.02));
+            const stage1Alpha = inStage2 ? 0 : stage1In * stage1Out;
+            if (stageBackdropRef.current) {
+              stageBackdropRef.current.style.opacity = stage1Alpha.toFixed(3);
+            }
+            if (stageHudRef.current) {
+              stageHudRef.current.style.opacity = stage1Alpha.toFixed(3);
+            }
+
+            const warmLock = inStage2
+              ? 0
+              : Math.max(0, Math.min(1, (p1 - 0.55) / 0.05)) * stage1Out;
+            if (stageWarmBackdropRef.current) {
+              stageWarmBackdropRef.current.style.opacity = warmLock.toFixed(3);
+            }
+
+            marketMarkerRefs.current.forEach((markerEl, idx) => {
+              if (!markerEl) return;
+              const m = MARKET_CALLOUTS[idx];
+              if (!m) return;
+              const appear = Math.max(0, Math.min(1, (p1 - m.startP) / 0.015));
+              const leave = 1 - Math.max(0, Math.min(1, (p1 - (m.endP - 0.015)) / 0.015));
+              const easedIn = 1 - Math.pow(1 - appear, 3);
+              const easedOut = leave * leave * (3 - 2 * leave);
+              const active = inStage2 ? 0 : easedIn * easedOut;
+              markerEl.style.opacity = active.toFixed(3);
+
+              const lineEl = marketLineRefs.current[idx];
+              if (lineEl) {
+                lineEl.style.transform = `scaleX(${Math.max(0.05, active).toFixed(3)})`;
+              }
+              const pillEl = marketPillRefs.current[idx];
+              if (pillEl) {
+                const shiftX = (1 - active) * (m.side === 'left' ? 8 : -8);
+                pillEl.style.transform = `translate3d(${shiftX.toFixed(1)}px, 0, 0)`;
+              }
+            });
+
+            if (stage0FillRef.current) {
+              const seg1 = Math.max(0, Math.min(1, (p1 - 0.188) / 0.66));
+              stage0FillRef.current.style.transform = `scaleX(${seg1.toFixed(3)})`;
+            }
+
+            const stage2In = inStage2 ? Math.max(0, Math.min(1, p2 / 0.04)) : 0;
+            const stage2Out = 1 - Math.max(0, Math.min(1, (p2 - 0.96) / 0.035));
+            const stage2Alpha = stage2In * stage2Out;
+            if (stage2BackdropRef.current) {
+              stage2BackdropRef.current.style.opacity = stage2Alpha.toFixed(3);
+            }
+            const s2AwakenGlow = inStage2
+              ? Math.max(0, Math.min(1, (p2 - 0.34) / 0.24)) * stage2Out
+              : 0;
+            if (stage2AwakenBackdropRef.current) {
+              stage2AwakenBackdropRef.current.style.opacity = s2AwakenGlow.toFixed(3);
+            }
+            if (stage2HudRef.current) {
+              stage2HudRef.current.style.opacity = stage2Alpha.toFixed(3);
+            }
+            if (stage2FillRef.current) {
+              stage2FillRef.current.style.transform = `scaleX(${p2.toFixed(3)})`;
+            }
+
+            reachMarkerRefs.current.forEach((markerEl, idx) => {
+              if (!markerEl) return;
+              const rc = REACH_CALLOUTS[idx];
+              if (!rc) {
+                markerEl.style.opacity = '0';
+                return;
+              }
+              const appear = Math.max(0, Math.min(1, (p2 - rc.startP2) / 0.035));
+              const leave = 1 - Math.max(0, Math.min(1, (p2 - (rc.endP2 - 0.035)) / 0.035));
+              const easedIn = 1 - Math.pow(1 - appear, 3);
+              const easedOut = leave * leave * (3 - 2 * leave);
+              const active = inStage2 ? easedIn * easedOut : 0;
+              markerEl.style.opacity = active.toFixed(3);
+
+              const lineEl = reachLineRefs.current[idx];
+              if (lineEl) {
+                lineEl.style.transform = `scaleX(${Math.max(0.05, active).toFixed(3)})`;
+              }
+              const pillEl = reachPillRefs.current[idx];
+              if (pillEl) {
+                const shiftX = (1 - active) * (rc.side === 'left' ? 8 : -8);
+                pillEl.style.transform = `translate3d(${shiftX.toFixed(1)}px, 0, 0)`;
+              }
+            });
+
+            const rawLine = inStage2 ? Math.max(0, Math.min(1, (p2 - 0.925) / 0.075)) : 0;
+            const lineP = rawLine * rawLine * (3 - 2 * rawLine);
+            for (const pEl of [arcEl, mobArcEl]) {
+              if (!pEl) continue;
+              pEl.style.strokeDashoffset = `${(1 - lineP).toFixed(4)}`;
+              pEl.style.opacity = lineP.toFixed(3);
+            }
+          },
+        },
+      });
+    }, spacerEl);
+
+    const refreshRaf = window.requestAnimationFrame(() => {
+      ScrollTrigger.refresh();
+    });
+
+    return () => {
+      window.cancelAnimationFrame(refreshRaf);
+      ctx.revert();
+    };
+  }, [stagesEnabled, reducedMotion]);
+
   function handlePointerMove(event: ReactPointerEvent<HTMLElement>) {
     const heroEl = heroRef.current;
     if (!heroEl || interactionRef.current.reducedMotion) return;
@@ -732,7 +806,9 @@ export function SignalHero({ palette }: SignalHeroProps) {
         aria-label="Playable Obsidian Signal Core"
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
-        className="sticky top-0 flex h-[100svh] w-full items-center justify-center overflow-hidden"
+        className={`${
+          stagesEnabled && !reducedMotion ? 'sticky top-0' : 'relative'
+        } flex h-[100svh] w-full items-center justify-center overflow-hidden`}
       >
         <SpaceStarfield palette={palette} interactionRef={interactionRef} />
 
@@ -1218,9 +1294,9 @@ export function SignalHero({ palette }: SignalHeroProps) {
         ) : null}
       </section>
 
-      {/* Tall 1950vh invisible scroll spacer: Opening -> Stage 01 Target -> Stage 02 Reach ("The Shielded Eclipse") */}
-      {!reducedMotion ? (
-        <div aria-hidden="true" className="pointer-events-none h-[1950vh] w-full" />
+      {/* Tall 1500vh invisible scroll spacer when Stages are ON; omitted when Stages are OFF so scrolling shows About immediately */}
+      {!reducedMotion && stagesEnabled ? (
+        <div aria-hidden="true" className="pointer-events-none h-[1500vh] w-full" />
       ) : null}
     </div>
   );
