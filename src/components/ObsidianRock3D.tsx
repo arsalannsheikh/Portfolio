@@ -1,3 +1,4 @@
+// @refresh reset
 import { useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import * as THREE from 'three';
@@ -311,6 +312,62 @@ function buildBeveledGlassGatewayGeometry(
   return geo;
 }
 
+/**
+ * Watertight chamfered circular crystal ring with outward normals and aBevel attribute.
+ * Reuses GLASS_GATEWAY_VERTEX / GLASS_GATEWAY_FRAGMENT for Stage 03 alignment rings.
+ */
+function buildChamferedRingGeometry(
+  radius: number,
+  beamW: number,
+  beamDepth: number,
+): THREE.BufferGeometry {
+  const pathSegs = 96;
+  const profSegs = 20;
+  const totalVerts = pathSegs * profSegs;
+  const positions = new Float32Array(totalVerts * 3);
+  const bevels = new Float32Array(totalVerts);
+  const indices: number[] = [];
+
+  for (let i = 0; i < pathSegs; i += 1) {
+    const theta = (i / pathSegs) * Math.PI * 2;
+    const nx = Math.cos(theta);
+    const ny = Math.sin(theta);
+    const cx = nx * radius;
+    const cy = ny * radius;
+    for (let j = 0; j < profSegs; j += 1) {
+      const phi = (j / profSegs) * Math.PI * 2;
+      const cp = Math.cos(phi);
+      const sp = Math.sin(phi);
+      const offR = Math.sign(cp) * Math.pow(Math.abs(cp), 0.68) * beamW;
+      const offZ = Math.sign(sp) * Math.pow(Math.abs(sp), 0.68) * beamDepth;
+      const idx = i * profSegs + j;
+      positions[idx * 3] = cx + nx * offR;
+      positions[idx * 3 + 1] = cy + ny * offR;
+      positions[idx * 3 + 2] = offZ;
+      bevels[idx] = Math.pow(Math.min(1, Math.abs(cp * sp) * 2.0), 1.35);
+    }
+  }
+
+  for (let i = 0; i < pathSegs; i += 1) {
+    const iNext = (i + 1) % pathSegs;
+    for (let j = 0; j < profSegs; j += 1) {
+      const jNext = (j + 1) % profSegs;
+      const a = i * profSegs + j;
+      const b = iNext * profSegs + j;
+      const c = iNext * profSegs + jNext;
+      const d = i * profSegs + jNext;
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('aBevel', new THREE.BufferAttribute(bevels, 1));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 const SKY_BACKDROP_VERTEX = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -323,6 +380,7 @@ const SKY_BACKDROP_VERTEX = /* glsl */ `
 const SKY_BACKDROP_FRAGMENT = /* glsl */ `
   uniform float uTime;
   uniform float uWarmth;
+  uniform float uExitFade;
   varying vec2 vUv;
 
   float hash21(vec2 p) {
@@ -354,10 +412,11 @@ const SKY_BACKDROP_FRAGMENT = /* glsl */ `
 
     vec3 col = deepTeal * (0.32 + 0.68 * nebula) + auroraCyan * radialCenter * (0.38 + 0.62 * nebula);
     col += warmEmber * warmPocket * uWarmth;
-    col *= envelope;
-    col += (hash21(uv * 1024.0 + fract(uTime)) - 0.5) * 0.0003 * envelope;
+    float env = envelope * uExitFade;
+    col *= env;
+    col += (hash21(uv * 1024.0 + fract(uTime)) - 0.5) * 0.0003 * env;
 
-    gl_FragColor = vec4(max(col, vec3(0.0)), envelope);
+    gl_FragColor = vec4(max(col, vec3(0.0)), env);
   }
 `;
 
@@ -376,6 +435,7 @@ const APACHE_FIELD_VERTEX = /* glsl */ `
 `;
 
 const APACHE_FIELD_FRAGMENT = /* glsl */ `
+  uniform float uExitFade;
   varying vec3 vViewNormal;
   varying vec3 vViewDir;
   varying vec3 vLocalPos;
@@ -385,9 +445,9 @@ const APACHE_FIELD_FRAGMENT = /* glsl */ `
     // Smooth dark-void horizon cutoff at 25.5 units:
     // - eliminates the 140+ distant black pepper specks clumped in the center vanishing point!
     // - rim & specular fade to 0 BEFORE alpha fades (13.5..19.5 vs 19.0..25.5), so distant stones NEVER look like white/transparent bubbles!
-    float fadeAlpha = 1.0 - smoothstep(19.0, 25.5, viewDist);
+    float fadeAlpha = (1.0 - smoothstep(19.0, 25.5, viewDist)) * smoothstep(0.0, 0.55, uExitFade);
     if (fadeAlpha < 0.008) discard;
-    float lightFade = 1.0 - smoothstep(13.5, 19.5, viewDist);
+    float lightFade = (1.0 - smoothstep(13.5, 19.5, viewDist)) * smoothstep(0.35, 1.0, uExitFade);
 
     vec3 N = normalize(vViewNormal);
     vec3 V = normalize(vViewDir);
@@ -416,15 +476,16 @@ const APACHE_FIELD_FRAGMENT = /* glsl */ `
 const CANDIDATE_TEAR_FRAGMENT = /* glsl */ `
   uniform float uProbe;
   uniform float uScanY;
+  uniform float uExitFade;
   varying vec3 vViewNormal;
   varying vec3 vViewDir;
   varying vec3 vLocalPos;
 
   void main() {
     float viewDist = length(vViewDir);
-    float fadeAlpha = 1.0 - smoothstep(21.0, 28.0, viewDist);
+    float fadeAlpha = (1.0 - smoothstep(21.0, 28.0, viewDist)) * smoothstep(0.0, 0.55, uExitFade);
     if (fadeAlpha < 0.008) discard;
-    float lightFade = 1.0 - smoothstep(16.0, 22.0, viewDist);
+    float lightFade = (1.0 - smoothstep(16.0, 22.0, viewDist)) * smoothstep(0.35, 1.0, uExitFade);
 
     vec3 N = normalize(vViewNormal);
     vec3 V = normalize(vViewDir);
@@ -437,7 +498,8 @@ const CANDIDATE_TEAR_FRAGMENT = /* glsl */ `
     float upperSheen = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
 
     // Brief optical cyan scan wave sweeping across the dark stone as the signal probes & passes it
-    float scanBand = exp(-pow((vLocalPos.y - uScanY) / 0.18, 2.0)) * uProbe;
+    float scanD = (vLocalPos.y - uScanY) / 0.18;
+    float scanBand = exp(-(scanD * scanD)) * uProbe;
 
     vec3 bodyCol = vec3(0.0006, 0.0011, 0.0028) + vec3(0.0016, 0.006, 0.013) * upperSheen * lightFade;
     vec3 restRim = mix(vec3(0.01, 0.055, 0.12), vec3(0.05, 0.24, 0.44), upperSheen);
@@ -469,11 +531,24 @@ const HERO_TEAR_VERTEX = /* glsl */ `
   }
 `;
 
+// True clip-space full-screen quad vertex shader (guarantees 100% viewport coverage on every aspect ratio & camera angle)
+const FULLSCREEN_SKY_VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.9999, 1.0);
+  }
+`;
+
 // Stage 02 — Reach: Full-Viewport Storm Underbelly -> Golden-Orange Stratosphere Sky Shader
 const STRATOSPHERE_SKY_FRAGMENT = /* glsl */ `
   uniform float uTime;
   uniform float uAltitude;
   uniform float uSceneFade;
+  uniform float uFlash;
+  uniform float uEntryBurst;
+  uniform float uConvertMix;
+  uniform float uConvertLock;
   varying vec2 vUv;
 
   float hash21(vec2 p) {
@@ -509,31 +584,57 @@ const STRATOSPHERE_SKY_FRAGMENT = /* glsl */ `
     vec2 uv = vUv;
     float alt = clamp(uAltitude, 0.0, 1.0);
 
-    // 1) Brooding heavy rolling storm clouds (when inside/below the cloud deck, alt: 0 -> 0.45)
-    vec2 stormUv = vec2(uv.x * 4.2 + uTime * 0.035, uv.y * 3.4 - uTime * 0.02);
-    float warp = fbm4(stormUv + vec2(uTime * 0.02, 0.0));
-    float stormBillow = fbm4(stormUv * 1.45 + vec2(warp * 1.35, -warp * 0.9));
+    // 1) Dark moody storm sky (deep slate, indigo & abyssal teal) with 3 distinct parallax cloud layers + vignette
+    float stormMask = 1.0 - smoothstep(0.16, 0.56, alt);
 
-    // Faint muffled internal sheet-lightning flashes drowned inside the heavy storm clouds
-    float pulseA = pow(max(0.0, sin(uTime * 1.7 + warp * 5.0)), 14.0);
-    float pulseB = pow(max(0.0, sin(uTime * 2.6 - stormBillow * 6.0 + 1.9)), 18.0);
-    float sheetLightning = (pulseA * 0.6 + pulseB * 0.4) * smoothstep(0.45, 0.85, stormBillow) * (1.0 - alt);
+    // Layer 1 (far, slow): large deep indigo-slate anvil cloud deck
+    vec2 uvFar = vec2(uv.x * 2.6 + uTime * 0.016, uv.y * 2.2 - uTime * 0.008);
+    float cloudFar = fbm4(uvFar);
 
-    // Hint of warm golden light filtering weakly from the cloud tops overhead right before we break through
-    float preBreakWarmth = smoothstep(0.35, 0.95, uv.y) * smoothstep(0.08, 0.48, alt);
+    // Layer 2 (mid, medium): domain-warped billowing slate-teal thunderheads
+    vec2 uvMid = vec2(uv.x * 4.4 + uTime * 0.044, uv.y * 3.4 - uTime * 0.022);
+    float warpMid = fbm4(uvMid + vec2(uTime * 0.018, -uTime * 0.010));
+    float cloudMid = fbm4(uvMid * 1.35 + vec2(warpMid * 1.35, -warpMid * 0.90));
 
-    vec3 stormAbyss = vec3(0.0024, 0.0034, 0.0082);
-    vec3 stormSlate = vec3(0.0085, 0.0125, 0.024);
-    vec3 lightningTint = vec3(0.022, 0.034, 0.068);
-    vec3 silverAmberFilter = vec3(0.11, 0.042, 0.008);
+    // Layer 3 (near, fast): wind-sheared dark foreground storm wisps
+    vec2 uvNear = vec2(uv.x * 7.2 - uTime * 0.098, uv.y * 4.2 + uTime * 0.036);
+    float cloudNear = fbm4(uvNear + vec2(warpMid * 0.75, 0.0));
 
-    vec3 stormCol =
-      mix(stormAbyss, stormSlate, smoothstep(0.22, 0.82, stormBillow)) +
-      lightningTint * sheetLightning +
-      silverAmberFilter * preBreakWarmth * (0.4 + 0.6 * stormBillow);
+    float stormBillow = clamp(cloudFar * 0.34 + cloudMid * 0.44 + cloudNear * 0.22, 0.0, 1.0);
+
+    // Occasional muffled lightning flashes deep inside the rolling cloud seams
+    vec2 boltUv = vec2(uv.x * 5.0 + warpMid * 1.1, uv.y * 2.7 - uTime * 0.035);
+    float ridgeA = pow(max(1.0 - abs(vnoise(boltUv) * 2.0 - 1.0), 0.0001), 10.0);
+    float ridgeB = pow(max(1.0 - abs(vnoise(boltUv * 1.85 + vec2(3.7, 1.9)) * 2.0 - 1.0), 0.0001), 10.0);
+    float lightningVeins = max(ridgeA, ridgeB * 0.75) * smoothstep(0.46, 0.80, cloudMid);
+    float sheetLightning = uFlash * smoothstep(0.36, 0.86, stormBillow) * stormMask;
+
+    // ACES-calibrated dark storm palette (deep charcoal-slate, midnight indigo, abyssal teal — never bright blue!)
+    vec3 stormAbyss = vec3(0.0018, 0.0026, 0.0062);
+    vec3 stormIndigo = vec3(0.0052, 0.0068, 0.0175);
+    vec3 stormTeal = vec3(0.0058, 0.0135, 0.0220);
+    vec3 stormCrest = vec3(0.0125, 0.0185, 0.0300);
+    vec3 lightningTint = vec3(0.20, 0.30, 0.58);
+    vec3 silverAmberFilter = vec3(0.16, 0.062, 0.012);
+
+    // Hint of warm golden light ONLY once we begin breaching above the storm clouds (zero orange leak deep inside!)
+    float preBreakWarmth = smoothstep(0.32, 0.96, uv.y) * smoothstep(0.22, 0.54, alt);
+
+    // Keep lightning flashes localized inside upper-mid rolling cloud seams
+    float upperStormMask = stormMask * smoothstep(0.25, 0.85, uv.y);
+
+    vec3 stormCol = mix(stormAbyss, stormIndigo, smoothstep(0.24, 0.74, cloudFar));
+    stormCol = mix(stormCol, stormTeal, smoothstep(0.34, 0.80, cloudMid) * 0.72);
+    stormCol = mix(stormCol, stormCrest, smoothstep(0.56, 0.92, cloudNear) * 0.55);
+    stormCol += lightningTint * (sheetLightning * 0.75 * smoothstep(0.25, 0.85, uv.y) + lightningVeins * uFlash * 1.15 * upperStormMask);
+    stormCol += silverAmberFilter * preBreakWarmth * (0.35 + 0.65 * stormBillow);
+
+    // Soft cinematic storm vignette
+    float vig = 1.0 - smoothstep(0.32, 1.18, length((uv - 0.5) * vec2(1.38, 1.12)));
+    stormCol *= mix(0.28, 1.0, vig);
 
     // 2) Warm Golden-Orange Stratosphere above the cloud sea (alt: 0.30 -> 1.0)
-    // Horizon sits around uv.y = 0.36 so the golden cloud deck fills the lower frame & warm golden sky towers above!
+    // Horizon sits around uv.y = 0.35 so the golden cloud deck fills the lower frame & warm golden sky towers above!
     float horizonY = 0.35;
     float skyT = clamp((uv.y - horizonY) / (1.0 - horizonY), 0.0, 1.0);
     float belowHorizonT = clamp((horizonY - uv.y) / horizonY, 0.0, 1.0);
@@ -560,15 +661,60 @@ const STRATOSPHERE_SKY_FRAGMENT = /* glsl */ `
     vec2 sunDelta = (uv - vec2(0.50, 0.52)) * vec2(1.35, 1.0);
     float sunDist = length(sunDelta);
     float sunCorona = exp(-sunDist * 4.2) * 0.85 + exp(-sunDist * 11.0) * 0.45;
-    float horizonGlowBand = exp(-pow((uv.y - horizonY) / 0.075, 2.0));
+    float hd = (uv.y - horizonY) / 0.075;
+    float horizonGlowBand = exp(-(hd * hd));
     stratoCol += vec3(0.48, 0.20, 0.038) * sunCorona + vec3(0.20, 0.072, 0.012) * horizonGlowBand;
 
     // High wispy golden cirrus streaks in the stratosphere
     float cirrus = smoothstep(0.56, 0.88, fbm4(vec2(uv.x * 6.5 - uTime * 0.015, uv.y * 14.0))) * smoothstep(0.05, 0.55, skyT) * (1.0 - smoothstep(0.65, 0.95, skyT));
     stratoCol += vec3(0.18, 0.075, 0.018) * cirrus * 0.45;
 
-    float breakMix = smoothstep(0.22, 0.56, alt);
+    // 3) Spatial cloud-ceiling breakthrough: 0% orange visible deep in storm (alt < 0.26), tears open overhead on ascent!
+    float ceilingBase = mix(1.38, 0.34, smoothstep(0.26, 0.68, alt));
+    float cloudCeilingY = ceilingBase + (stormBillow - 0.5) * 0.22 * (1.0 - smoothstep(0.45, 0.74, alt));
+    float skyReveal = smoothstep(cloudCeilingY - 0.13, cloudCeilingY + 0.13, uv.y);
+    float breakMix = max(skyReveal, smoothstep(0.48, 0.72, alt));
+
     vec3 finalCol = mix(stormCol, stratoCol, breakMix);
+
+    // Molten golden-amber silver-lining glowing along the tearing cloud top edge
+    float bd = (uv.y - cloudCeilingY) / 0.085;
+    float breakEdge = exp(-(bd * bd)) * smoothstep(0.06, 0.30, alt) * (1.0 - smoothstep(0.55, 0.76, alt));
+    finalCol += vec3(0.68, 0.28, 0.055) * breakEdge * (0.65 + 0.35 * stormBillow);
+
+    // Brief warm sunlit cloud-vapor mist right as the camera physically punches through y = 0
+    float md = (alt - 0.44) / 0.10;
+    float breachMist = exp(-(md * md)) * (0.45 + 0.55 * stormBillow);
+    finalCol = mix(finalCol, vec3(0.42, 0.19, 0.055), clamp(breachMist * 0.55, 0.0, 0.65));
+
+    // Subtle moody slate-teal portal emergence bloom arriving from Stage 01 Target core
+    float entryR = length((uv - 0.5) * vec2(1.45, 1.0));
+    float entryCore = exp(-entryR * 3.6) * uEntryBurst;
+    float ed = (entryR - (1.0 - uEntryBurst) * 0.68) / 0.12;
+    float entryRing = exp(-(ed * ed)) * uEntryBurst;
+    finalCol += vec3(0.035, 0.095, 0.165) * (entryCore * 0.55 + entryRing * 0.35);
+
+    // Smooth atmospheric cross-morph into Stage 03 Convert's calm velvet-amber sanctuary
+    if (uConvertMix > 0.001) {
+      vec2 cuv = (uv - vec2(0.5, 0.52)) * vec2(1.32, 1.0);
+      float cDist = length(cuv);
+      float warmPool = exp(-(cDist * cDist) * 2.6);
+      float lockAura = exp(-(cDist * cDist) * 6.2) * uConvertLock;
+      float hb = (uv.y - 0.38) / 0.16;
+      float horizonBand = exp(-(hb * hb));
+
+      vec3 sanctuaryVoid = vec3(0.0012, 0.0015, 0.0032);
+      vec3 sanctuaryUmber = vec3(0.020, 0.0075, 0.0022);
+      vec3 sanctuaryAmber = vec3(0.068, 0.026, 0.0048);
+      vec3 sanctuaryGold = vec3(0.115, 0.052, 0.011);
+
+      vec3 convSky =
+        sanctuaryVoid +
+        sanctuaryUmber * horizonBand * 0.75 +
+        sanctuaryAmber * warmPool +
+        sanctuaryGold * lockAura;
+      finalCol = mix(finalCol, convSky, clamp(uConvertMix, 0.0, 1.0));
+    }
 
     // Subtle film dither so warm golden gradients have zero 8-bit banding
     finalCol += (hash21(uv * 1024.0 + fract(uTime)) - 0.5) * 0.0012;
@@ -603,6 +749,7 @@ const CLOUD_STRATA_FRAGMENT = /* glsl */ `
   uniform float uLayerNorm;
   uniform float uAltitude;
   uniform float uSceneFade;
+  uniform float uFlash;
   uniform vec3 uSignalPos;
   varying vec2 vUv;
   varying vec3 vWorldPos;
@@ -642,10 +789,12 @@ const CLOUD_STRATA_FRAGMENT = /* glsl */ `
     float edgeMask = 1.0 - smoothstep(0.48, 0.96, length(centeredUv));
     if (edgeMask < 0.006) discard;
 
-    // Seamless vertical & lens clearance as camera punches physically UP through each cloud stratum!
+    // Seamless vertical, lens & grazing-angle clearance so sheets never read as flat horizontal stripes inside the storm!
     float dyCam = abs(vWorldPos.y - cameraPosition.y);
     float distCam = distance(vWorldPos, cameraPosition);
-    float planeClear = smoothstep(0.08, 0.52, dyCam) * smoothstep(1.2, 3.6, distCam);
+    vec3 viewRay = normalize(vWorldPos - cameraPosition);
+    float grazingFade = smoothstep(0.04, 0.25, abs(viewRay.y));
+    float planeClear = smoothstep(0.06, 0.42, dyCam) * smoothstep(0.85, 2.8, distCam) * grazingFade;
     float farFade = 1.0 - smoothstep(34.0, 56.0, distCam);
     if (planeClear * farFade < 0.006) discard;
 
@@ -658,33 +807,40 @@ const CLOUD_STRATA_FRAGMENT = /* glsl */ `
     float nSun = fbm5(p + vec2(0.0, -0.24) + vec2(warp * 1.15, -warp * 0.85));
     float sunSlope = clamp((n - nSun) * 3.4 + 0.45, 0.0, 1.0);
 
-    float density = smoothstep(0.30, 0.76, n);
-    float alpha = density * edgeMask * planeClear * farFade * (0.58 - 0.14 * uLayerNorm) * uSceneFade;
+    float density = smoothstep(0.28, 0.75, n);
+    float alpha = density * edgeMask * planeClear * farFade * (0.72 - 0.18 * uLayerNorm) * uSceneFade;
     if (alpha < 0.006) discard;
 
-    // Lower strata: heavy dark brooding storm clouds; Upper strata: warm golden-apricot sunlit cloud-top ocean!
-    vec3 stormDark = vec3(0.0032, 0.0045, 0.0105);
-    vec3 stormMid = vec3(0.012, 0.017, 0.032);
-    vec3 stormCol = mix(stormDark, stormMid, density * 0.7 + sunSlope * 0.3);
+    // Lower strata: deep dark charcoal-slate & midnight-indigo thunderclouds; Upper strata: warm golden-apricot cloud-top ocean!
+    vec3 stormDark = vec3(0.0022, 0.0032, 0.0072);
+    vec3 stormMid = vec3(0.0065, 0.0095, 0.019);
+    vec3 stormRim = vec3(0.013, 0.019, 0.031);
+    vec3 stormCol = mix(stormDark, stormMid, smoothstep(0.15, 0.70, density * 0.7 + sunSlope * 0.3));
+    stormCol = mix(stormCol, stormRim, pow(max(sunSlope, 0.0001), 1.8) * smoothstep(0.45, 0.85, n));
 
     vec3 cloudShadow = vec3(0.024, 0.016, 0.032);
     vec3 cloudWarmMid = vec3(0.24, 0.088, 0.020);
     vec3 cloudGoldCrest = vec3(0.62, 0.27, 0.056);
     vec3 sunlitCol = mix(cloudShadow, cloudWarmMid, smoothstep(0.18, 0.72, sunSlope * 0.65 + density * 0.35));
-    sunlitCol = mix(sunlitCol, cloudGoldCrest, pow(sunSlope, 2.2) * smoothstep(0.42, 0.85, n));
+    sunlitCol = mix(sunlitCol, cloudGoldCrest, pow(max(sunSlope, 0.0001), 2.2) * smoothstep(0.42, 0.85, n));
 
     // Forward-scattered golden sun path down the center toward the floating Glass Gateway
-    float sunPath = exp(-pow(vWorldPos.x * 0.11, 2.0)) * smoothstep(-8.0, -34.0, vWorldPos.z);
+    float sunX = vWorldPos.x * 0.11;
+    float sunPath = exp(-(sunX * sunX)) * smoothstep(-8.0, -34.0, vWorldPos.z);
     sunlitCol += vec3(0.26, 0.105, 0.022) * sunPath * sunSlope;
 
-    float topCrownMix = smoothstep(0.34, 0.86, uLayerNorm) * smoothstep(0.12, 0.58, uAltitude + uLayerNorm * 0.35);
+    float topCrownMix = smoothstep(0.26, 0.62, uAltitude);
     vec3 col = mix(stormCol, sunlitCol, topCrownMix);
 
-    // Our travelling signal physically illuminates nearby storm & cloud billows from within as it punches upward!
+    // Muffled thunderhead lightning flash glow + warm top-rim amber leak on breaking storm strata
+    col += vec3(0.14, 0.22, 0.44) * uFlash * (0.35 + 0.65 * density) * (1.0 - topCrownMix);
+    col += vec3(0.18, 0.072, 0.014) * smoothstep(0.14, 0.50, uAltitude) * uLayerNorm * (1.0 - topCrownMix);
+
+    // Tight localized glow from our travelling signal (never paints a wide bright-blue floor!)
     float sigDist = distance(vWorldPos, uSignalPos);
-    float sigGlow = exp(-(sigDist * sigDist) / 14.0);
+    float sigGlow = exp(-(sigDist * sigDist) / 4.2);
     vec3 sigTint = mix(vec3(0.06, 0.46, 0.82), vec3(0.85, 0.42, 0.08), uAltitude);
-    col += sigTint * sigGlow * 0.42;
+    col += sigTint * sigGlow * 0.055;
 
     gl_FragColor = vec4(col, alpha);
   }
@@ -695,7 +851,10 @@ const CLOUD_PUFF_FRAGMENT = /* glsl */ `
   uniform float uTime;
   uniform float uSeed;
   uniform float uIsTop;
+  uniform float uAltitude;
   uniform float uSceneFade;
+  uniform float uFlash;
+  uniform vec3 uFlashPos;
   uniform vec3 uSignalPos;
   varying vec2 vUv;
   varying vec3 vWorldPos;
@@ -736,21 +895,26 @@ const CLOUD_PUFF_FRAGMENT = /* glsl */ `
     if (falloff < 0.008) discard;
 
     float distCam = distance(vWorldPos, cameraPosition);
-    float camClear = smoothstep(1.6, 4.2, distCam) * (1.0 - smoothstep(26.0, 40.0, distCam));
+    float camClear = smoothstep(0.75, 2.9, distCam) * (1.0 - smoothstep(28.0, 44.0, distCam));
     if (camClear < 0.008) discard;
 
     vec2 np = vUv * 3.4 + vec2(uSeed * 7.3 + uTime * 0.04, uSeed * 3.9);
     float billow = fbm4(np + fbm4(np * 1.4));
-    float puffAlpha = smoothstep(0.26, 0.74, billow * falloff * 1.35) * falloff * camClear * 0.56 * uSceneFade;
+    float puffAlpha = smoothstep(0.24, 0.72, billow * falloff * 1.38) * falloff * camClear * 0.68 * uSceneFade;
     if (puffAlpha < 0.006) discard;
 
     float topLight = clamp(vUv.y * 0.85 + billow * 0.35 - 0.15, 0.0, 1.0);
-    vec3 stormBody = mix(vec3(0.003, 0.0042, 0.010), vec3(0.014, 0.019, 0.036), topLight);
-    vec3 goldCrown = mix(vec3(0.032, 0.020, 0.034), vec3(0.56, 0.23, 0.045), pow(topLight, 1.5));
-    vec3 col = mix(stormBody, goldCrown, uIsTop);
+    // Zero premature orange puffs inside the dark storm (uAltitude < 0.36)!
+    float crownMix = uIsTop * smoothstep(0.36, 0.68, uAltitude);
+    vec3 stormBody = mix(vec3(0.0022, 0.0032, 0.0075), vec3(0.011, 0.016, 0.028), topLight);
+    float flashDist = distance(vWorldPos, uFlashPos);
+    float localFlash = uFlash * (0.22 + 0.78 * exp(-(flashDist * flashDist) / 46.0));
+    stormBody += vec3(0.24, 0.36, 0.72) * localFlash * (0.35 + 0.65 * billow) * (1.0 - crownMix);
+    vec3 goldCrown = mix(vec3(0.032, 0.020, 0.034), vec3(0.56, 0.23, 0.045), topLight * sqrt(max(topLight, 0.0)));
+    vec3 col = mix(stormBody, goldCrown, crownMix);
 
     float sigDist = distance(vWorldPos, uSignalPos);
-    col += mix(vec3(0.06, 0.48, 0.86), vec3(0.85, 0.40, 0.08), uIsTop) * exp(-(sigDist * sigDist) / 13.0) * 0.45;
+    col += mix(vec3(0.06, 0.48, 0.86), vec3(0.85, 0.40, 0.08), crownMix) * exp(-(sigDist * sigDist) / 3.8) * 0.075;
 
     gl_FragColor = vec4(col, puffAlpha);
   }
@@ -792,15 +956,15 @@ const GLASS_GATEWAY_FRAGMENT = /* glsl */ `
     vec3 V = normalize(cameraPosition - vWorldPos);
     float ndotv = clamp(dot(N, V), 0.0, 1.0);
 
-    float fresnel = pow(1.0 - ndotv, 2.8);
-    float razorEdge = pow(1.0 - ndotv, 5.8);
+    float fresnel = pow(max(1.0 - ndotv, 0.0001), 2.8);
+    float razorEdge = pow(max(1.0 - ndotv, 0.0001), 5.8);
 
     // Warm golden stratosphere sun + cool zenith sky reflections across chamfered crystal bevels
     vec3 sunDir = normalize(vec3(-0.38, 0.62, 0.68));
     vec3 bounceDir = normalize(vec3(0.52, -0.58, 0.62));
-    float specSun = pow(max(dot(reflect(-sunDir, N), V), 0.0), 110.0);
-    float specBroad = pow(max(dot(reflect(-sunDir, N), V), 0.0), 22.0);
-    float specBounce = pow(max(dot(reflect(-bounceDir, N), V), 0.0), 54.0);
+    float specSun = pow(max(dot(reflect(-sunDir, N), V), 0.0001), 110.0);
+    float specBroad = pow(max(dot(reflect(-sunDir, N), V), 0.0001), 22.0);
+    float specBounce = pow(max(dot(reflect(-bounceDir, N), V), 0.0001), 54.0);
 
     // Smoked amber-quartz translucent crystal body
     vec3 crystalCore = vec3(0.032, 0.016, 0.012);
@@ -829,6 +993,7 @@ const GATEWAY_VEIL_FRAGMENT = /* glsl */ `
   uniform float uTime;
   uniform float uActivate;
   uniform float uRipple;
+  uniform float uPassOpen;
   uniform float uSceneFade;
   varying vec2 vUv;
 
@@ -843,24 +1008,32 @@ const GATEWAY_VEIL_FRAGMENT = /* glsl */ `
     float d = sdRoundBox(p, vec2(1.25, 1.95), 0.40);
     if (d > 0.0) discard;
 
-    float innerBorder = exp(d * 5.2);
+    float innerBorder = exp(d * 7.2);
     float centerDist = length(p * vec2(0.85, 0.55));
 
     // Gentle upward liquid-light caustics + concentric impact ripple when our signal pierces the gateway!
     float flow = sin(p.y * 3.6 - uTime * 1.5 + sin(p.x * 3.2 + uTime * 0.9) * 0.6) * 0.5 + 0.5;
     float ripRadius = uRipple * 1.85;
-    float ripRing = exp(-pow((centerDist - ripRadius) / 0.14, 2.0)) * sin(uRipple * 3.1415926);
+    float ripD = (centerDist - ripRadius) / 0.14;
+    float ripRing = exp(-(ripD * ripD)) * sin(uRipple * 3.1415926);
+
+    float openRadius = uPassOpen * 1.95;
+    float openMask = smoothstep(openRadius - 0.18, openRadius + 0.16, centerDist);
+    float edgeD = (centerDist - openRadius) / 0.13;
+    float partRim = exp(-(edgeD * edgeD)) * smoothstep(0.02, 0.25, uPassOpen) * (1.0 - smoothstep(0.82, 1.0, uPassOpen));
 
     vec3 warmGold = vec3(0.95, 0.48, 0.09);
     vec3 apricotGlow = vec3(1.18, 0.72, 0.26);
     vec3 signalIce = vec3(0.22, 0.82, 1.12);
 
     vec3 col =
-      mix(warmGold * 0.38, apricotGlow * 0.65, flow) * (0.35 + 0.65 * uActivate) +
-      mix(warmGold, signalIce, 0.38) * innerBorder * (0.42 + 0.75 * uActivate) +
-      mix(apricotGlow, signalIce, 0.45) * ripRing * 1.25;
+      (mix(warmGold * 0.14, apricotGlow * 0.24, flow) * (0.30 + 0.45 * uActivate) +
+        mix(warmGold, signalIce, 0.36) * innerBorder * (0.34 + 0.48 * uActivate) +
+        mix(apricotGlow, signalIce, 0.45) * ripRing * 0.72) *
+        openMask +
+      apricotGlow * partRim * 0.55;
 
-    float veilAlpha = clamp(0.16 + innerBorder * 0.48 + uActivate * 0.22 + ripRing * 0.45, 0.0, 0.88) * uSceneFade;
+    float veilAlpha = clamp((0.07 + innerBorder * 0.38 + uActivate * 0.10 + ripRing * 0.34) * openMask + partRim * 0.38, 0.0, 0.76) * uSceneFade;
     gl_FragColor = vec4(col, veilAlpha);
   }
 `;
@@ -874,13 +1047,177 @@ const SUNBEAM_FRAGMENT = /* glsl */ `
   void main() {
     float across = sin(vUv.x * 3.1415926);
     float rayBands =
-      pow(sin(vUv.x * 9.42 + 0.4) * 0.5 + 0.5, 2.4) * 0.65 +
-      pow(sin(vUv.x * 15.7 - 0.8) * 0.5 + 0.5, 3.0) * 0.35;
+      pow(max(sin(vUv.x * 9.42 + 0.4) * 0.5 + 0.5, 0.0001), 2.4) * 0.65 +
+      pow(max(sin(vUv.x * 15.7 - 0.8) * 0.5 + 0.5, 0.0001), 3.0) * 0.35;
     float along = smoothstep(0.0, 0.28, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
-    float mask = pow(across, 1.6) * rayBands * along * smoothstep(0.32, 0.68, uAltitude) * uSceneFade;
+    float mask = pow(max(across, 0.0001), 1.6) * rayBands * along * smoothstep(0.32, 0.68, uAltitude) * uSceneFade;
 
     vec3 rayCol = vec3(0.52, 0.22, 0.042);
     gl_FragColor = vec4(rayCol * mask, mask * 0.42);
+  }
+`;
+
+// Stage 03 — Convert: Architectural datum floor reflecting warm amber alignment glow
+const CONVERT_FLOOR_FRAGMENT = /* glsl */ `
+  uniform float uSceneFade;
+  uniform float uLock;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 p = (vUv - 0.5) * vec2(42.0, 48.0);
+    float r = length(p);
+    float env = 1.0 - smoothstep(11.0, 21.5, r);
+    if (env * uSceneFade < 0.004) discard;
+
+    float rf = (fract(r / 3.2) - 0.5) * 18.0;
+    float rings = exp(-(rf * rf));
+    float longAxis = exp(-(p.x * p.x) * 14.0);
+    float crossAxis = exp(-(p.y * p.y) * 14.0);
+    float gridZ = exp(-pow(max(abs(fract(p.y / 4.0 + 0.5) - 0.5) * 20.0, 0.0001), 2.0));
+    float pool = exp(-(r * r) / 46.0);
+    float outerPool = exp(-(r * r) / 140.0);
+
+    vec3 lineCol = mix(vec3(0.18, 0.085, 0.022), vec3(0.46, 0.23, 0.058), uLock);
+    vec3 poolCol = mix(vec3(0.18, 0.072, 0.015), vec3(0.36, 0.16, 0.036), uLock);
+    float lineMask = rings * 0.42 + min(1.0, longAxis + crossAxis) * 0.34 + gridZ * 0.16;
+    vec3 col = lineCol * lineMask + poolCol * (pool * 0.72 + outerPool * 0.28);
+    float alpha = clamp((lineMask * 0.52 + pool * 0.48 + outerPool * 0.22) * env, 0.0, 0.72) * uSceneFade;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+// Stage 03 — Convert: Smoked dark-amber faceted crystal Hesitation Prism with molten-gold fracture seams
+const HESITATION_PRISM_FRAGMENT = /* glsl */ `
+  uniform float uResolve;
+  uniform float uSceneFade;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  varying vec3 vLocalPos;
+
+  void main() {
+    float dissolve = 1.0 - smoothstep(0.42, 1.0, uResolve);
+    if (dissolve * uSceneFade < 0.006) discard;
+    vec3 N = normalize(vWorldNormal);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    float ndotv = clamp(dot(N, V), 0.0, 1.0);
+    float fresnel = pow(max(1.0 - ndotv, 0.0001), 2.2);
+    float razor = pow(max(1.0 - ndotv, 0.0001), 5.2);
+
+    vec3 keyA = normalize(vec3(-0.48, 0.66, 0.58));
+    vec3 keyB = normalize(vec3(0.62, -0.34, 0.70));
+    float specA = pow(max(dot(reflect(-keyA, N), V), 0.0001), 64.0);
+    float specB = pow(max(dot(reflect(-keyB, N), V), 0.0001), 38.0);
+
+    // Internal molten-gold fracture seams lighting up as reply lands (uResolve: 0.05 -> 0.48)
+    float ignite = smoothstep(0.05, 0.48, uResolve);
+    vec3 lp = vLocalPos;
+    float fA = sin(lp.x * 9.5 + lp.y * 7.2 - lp.z * 8.4);
+    float fB = cos(lp.y * 10.2 + lp.z * 6.8 + lp.x * 5.4);
+    float seamA = exp(-((fA * fA) / 0.022));
+    float seamB = exp(-((fB * fB) / 0.028));
+    float seamMask = clamp(max(seamA, seamB * 0.82), 0.0, 1.0) * ignite;
+
+    float coreDist = length(vLocalPos);
+    float waveD = (coreDist - uResolve * 1.35) / 0.24;
+    float clarifyWave = exp(-(waveD * waveD)) * smoothstep(0.02, 0.24, uResolve);
+
+    vec3 darkBody = vec3(0.014, 0.008, 0.008);
+    vec3 smokedFacet = vec3(0.08, 0.032, 0.014) * (0.35 + 0.65 * clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+    vec3 tensionEdge = vec3(0.62, 0.20, 0.032);
+    vec3 coolRim = vec3(0.28, 0.52, 0.78);
+    vec3 warmClarify = vec3(1.22, 0.68, 0.18);
+
+    vec3 col =
+      mix(darkBody + smokedFacet, warmClarify * 0.52, uResolve * 0.82) +
+      mix(tensionEdge, warmClarify, uResolve) * (fresnel * 1.05 + razor * 0.9 + specA * 1.15) +
+      coolRim * specB * 0.48 * (1.0 - uResolve * 0.6) +
+      warmClarify * (seamMask * 1.55 + clarifyWave * 1.35);
+    float alpha = clamp(0.88 + fresnel * 0.12, 0.0, 0.98) * dissolve * uSceneFade;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+// Stage 03 — Convert: View-normal volumetric 3D light tube vertex shader (zero UV seam)
+const EXCHANGE_PULSE_VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vViewNormal;
+  varying vec3 vViewDir;
+
+  void main() {
+    vUv = uv;
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewDir = -mvPos.xyz;
+    vViewNormal = normalize(normalMatrix * normal);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+// Stage 03 — Convert: Volumetric 3D light packet arcing back and forth between Us and Buyer
+const EXCHANGE_PULSE_FRAGMENT = /* glsl */ `
+  uniform float uPulse;
+  uniform float uFade;
+  uniform vec3 uTint;
+  varying vec2 vUv;
+  varying vec3 vViewNormal;
+  varying vec3 vViewDir;
+
+  void main() {
+    if (uFade < 0.006) discard;
+    float radial = clamp(abs(dot(normalize(vViewNormal), normalize(vViewDir))), 0.0, 1.0);
+    float safeRadial = max(radial, 0.0001);
+    float sheath = pow(safeRadial, 1.6);
+    float core = pow(safeRadial, 6.0);
+    float distBehind = uPulse - vUv.x;
+    float packet =
+      smoothstep(-0.03, 0.025, distBehind) *
+      exp(-max(0.0, distBehind) * 7.2);
+    float trace = step(vUv.x, uPulse) * 0.22;
+    float endSoft = smoothstep(0.0, 0.05, vUv.x) * (1.0 - smoothstep(0.95, 1.0, vUv.x));
+    float energy = packet * 1.45 + trace;
+    float mask = (sheath * energy * 0.72 + core * energy * 0.95) * endSoft * uFade;
+    if (mask < 0.005) discard;
+    vec3 col = uTint * (0.72 + 1.05 * packet) + vec3(0.32, 0.24, 0.14) * core * packet;
+    gl_FragColor = vec4(col * mask, min(1.0, mask));
+  }
+`;
+
+// Stage 03 — Convert: Circular resonance veil inside the aligned inner crystal timepiece ring
+const LOCK_VEIL_FRAGMENT = /* glsl */ `
+  uniform float uTime;
+  uniform float uActivate;
+  uniform float uRipple;
+  uniform float uPassOpen;
+  uniform float uSceneFade;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 c = (vUv - 0.5) * 2.0;
+    float r = length(c);
+    if (r > 1.0) discard;
+
+    float rim = exp(-max(0.0, 1.0 - r) * 6.5);
+    float flow = sin(r * 10.0 - uTime * 1.6) * 0.5 + 0.5;
+    float ripD = (r - uRipple * 1.05) / 0.10;
+    float ripRing = exp(-(ripD * ripD)) * sin(uRipple * 3.1415926);
+
+    float openR = uPassOpen * 1.18;
+    float openMask = smoothstep(openR - 0.14, openR + 0.12, r);
+    float partD = (r - openR) / 0.09;
+    float partRim = exp(-(partD * partD)) * smoothstep(0.02, 0.25, uPassOpen) * (1.0 - smoothstep(0.84, 1.0, uPassOpen));
+
+    vec3 warmGold = vec3(0.95, 0.50, 0.10);
+    vec3 champagne = vec3(1.18, 0.78, 0.34);
+    vec3 signalIce = vec3(0.32, 0.84, 1.10);
+
+    vec3 col =
+      (mix(warmGold * 0.09, champagne * 0.22, flow) * uActivate +
+        mix(warmGold, signalIce, 0.30) * rim * (0.18 + 0.55 * uActivate) +
+        champagne * ripRing * 0.85) *
+        openMask +
+      champagne * partRim * 0.65;
+
+    float alpha = clamp((rim * 0.32 + uActivate * 0.14 + ripRing * 0.42) * openMask + partRim * 0.40, 0.0, 0.72) * uSceneFade;
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
@@ -955,17 +1292,22 @@ const HERO_TEAR_FRAGMENT = /* glsl */ `
       vec3(0.35, 0.84, 1.0) * specCool * 0.85 +
       mix(coolRim, vec3(1.0, 0.72, 0.26), uLock) * specWarm * (0.25 + 0.8 * uLock);
 
-    // Core portal singularity opening when camera finishes its revolutions & dives INSIDE the Target Apache Tear
+    // Core portal window opening directly into Stage 02's dark storm sky (never fades outer stone transparent into empty space!)
     float vortexR = 1.0 - ndotv;
-    float portalRadius = uPortal * 0.78;
-    float outsideCore = mix(1.0, smoothstep(portalRadius - 0.04, portalRadius + 0.14, vortexR), uPortal);
-    float portalRingDist = (vortexR - portalRadius) / 0.045;
-    float portalRing = exp(-portalRingDist * portalRingDist) * smoothstep(0.05, 0.35, uPortal);
-    vec3 portalRingCol = mix(coolRim, goldRim, 0.5 + 0.5 * sin(uTime * 2.0 + N.x * 3.0)) * 1.65;
+    float portalRadius = uPortal * 1.12;
+    float outsideCore = mix(1.0, smoothstep(portalRadius - 0.05, portalRadius + 0.13, vortexR), uPortal);
+    float portalRingDist = (vortexR - portalRadius) / 0.048;
+    float ringMask = exp(-(portalRingDist * portalRingDist)) * smoothstep(0.03, 0.24, uPortal) * (1.0 - smoothstep(0.74, 0.98, uPortal));
+    vec3 stormSingularityRim = mix(coolRim, vec3(0.18, 0.62, 0.88), smoothstep(0.25, 0.85, uPortal));
+    vec3 portalRingCol = mix(goldRim, stormSingularityRim, smoothstep(0.15, 0.70, uPortal)) * 1.35;
+    vec3 stormAbyss = vec3(0.0018, 0.0026, 0.0062);
 
-    vec3 col = (body + (rimRadiance + clearcoatSpec) * lightFade) * outsideCore + portalRingCol * portalRing;
+    float windowOpen = smoothstep(0.24, 0.56, uPortal);
+    vec3 litStone = body + (rimRadiance + clearcoatSpec) * lightFade;
+    vec3 col = mix(stormAbyss, litStone, outsideCore) + portalRingCol * ringMask;
+    float holeAlpha = mix(1.0, clamp(outsideCore + min(1.0, ringMask * 1.4), 0.0, 1.0), windowOpen);
 
-    gl_FragColor = vec4(col, fadeAlpha);
+    gl_FragColor = vec4(col, fadeAlpha * holeAlpha);
   }
 `;
 
@@ -1025,6 +1367,7 @@ const TAIL_FRAGMENT = /* glsl */ `
   uniform float uWarmth;
   uniform float uTime;
   uniform float uHeroU;
+  uniform float uFade;
   varying vec2 vUv;
   varying vec3 vViewNormal;
   varying vec3 vViewDir;
@@ -1040,9 +1383,10 @@ const TAIL_FRAGMENT = /* glsl */ `
     float radial = clamp(abs(dot(normalize(vViewNormal), normalize(vViewDir))), 0.0, 1.0);
 
     // 3 volumetric 3D depth layers: deep royal-cobalt glass sheath + helical plasma strands + razor-thin inner core
-    float outerSheath = pow(radial, 1.25);
-    float midBody = pow(radial, 2.8);
-    float razorCore = pow(radial, 9.5);
+    float safeRadial = max(radial, 0.0001);
+    float outerSheath = pow(safeRadial, 1.25);
+    float midBody = pow(safeRadial, 2.8);
+    float razorCore = pow(safeRadial, 9.5);
 
     // Intertwined 3D helical energy filaments wrapping around the tube circumference (vUv.y * 2*PI)
     float angle = vUv.y * 6.2831853;
@@ -1053,7 +1397,7 @@ const TAIL_FRAGMENT = /* glsl */ `
     // Extra shooting-star energy concentration near the leading head
     float headEnergy = exp(-distBehind * 24.0);
 
-    float mask = drawn * headSoft * originFade * outerSheath * wakeDecay;
+    float mask = drawn * headSoft * originFade * outerSheath * wakeDecay * uFade;
 
     // Deep sapphire/cobalt -> electric cyan along flight; warms smoothly into molten amber-gold throughout the entire 2-orbit wrap around the Hero Target (vUv.x >= uHeroU)!
     float tearZone = smoothstep(uHeroU - 0.04, uHeroU + 0.06, vUv.x) * uWarmth;
@@ -1330,6 +1674,7 @@ export function ObsidianRock3D({
       uniforms: {
         uTime: { value: 0 },
         uWarmth: { value: 0 },
+        uExitFade: { value: 1 },
       },
       transparent: true,
       blending: THREE.AdditiveBlending,
@@ -1498,6 +1843,9 @@ export function ObsidianRock3D({
     const apacheFieldMat = new THREE.ShaderMaterial({
       vertexShader: APACHE_FIELD_VERTEX,
       fragmentShader: APACHE_FIELD_FRAGMENT,
+      uniforms: {
+        uExitFade: { value: 1 },
+      },
       transparent: true,
       depthWrite: true,
       depthTest: true,
@@ -1600,6 +1948,7 @@ export function ObsidianRock3D({
         uniforms: {
           uProbe: { value: 0 },
           uScanY: { value: 0 },
+          uExitFade: { value: 1 },
         },
         transparent: true,
         depthWrite: true,
@@ -1750,6 +2099,7 @@ export function ObsidianRock3D({
         uWarmth: { value: 0 },
         uTime: { value: 0 },
         uHeroU: { value: heroCradleU },
+        uFade: { value: 1 },
       },
       transparent: true,
       blending: THREE.AdditiveBlending,
@@ -1795,23 +2145,29 @@ export function ObsidianRock3D({
     const stage2Disposables: THREE.BufferGeometry[] = [];
     const stage2Mats: THREE.Material[] = [];
 
-    // 5a. Full-Viewport Storm-to-Golden-Stratosphere Sky Dome Plane (155 units ahead of camera)
-    const stage2SkyGeo = new THREE.PlaneGeometry(360, 225);
+    // 5a. True Clip-Space Full-Viewport Storm-to-Golden-Stratosphere Sky Quad (zero vertical cutoff edge on any aspect ratio!)
+    const stage2SkyGeo = new THREE.PlaneGeometry(2, 2);
     const stage2SkyMat = new THREE.ShaderMaterial({
-      vertexShader: SKY_BACKDROP_VERTEX,
+      vertexShader: FULLSCREEN_SKY_VERTEX,
       fragmentShader: STRATOSPHERE_SKY_FRAGMENT,
       uniforms: {
         uTime: { value: 0 },
         uAltitude: { value: 0 },
         uSceneFade: { value: 1 },
+        uFlash: { value: 0 },
+        uEntryBurst: { value: 0 },
+        uConvertMix: { value: 0 },
+        uConvertLock: { value: 0 },
       },
       transparent: true,
+      depthTest: false,
       depthWrite: false,
     });
     const stage2SkyMesh = new THREE.Mesh(stage2SkyGeo, stage2SkyMat);
-    stage2SkyMesh.position.set(0, 0, -155);
-    stage2SkyMesh.renderOrder = -15;
-    stage2WorldGroup.add(stage2SkyMesh);
+    stage2SkyMesh.frustumCulled = false;
+    stage2SkyMesh.visible = false;
+    stage2SkyMesh.renderOrder = -100;
+    scene.add(stage2SkyMesh);
 
     // 5b. Stage 02 Climbing Signal Trajectory:
     // Emerges deep inside dark storm clouds (y = -3.45) -> punches UP through the y = 0 cloud deck ->
@@ -1819,12 +2175,13 @@ export function ObsidianRock3D({
     const gatewayCenterPos = new THREE.Vector3(0.0, 3.35, -34.0);
     const stage2Curve = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(-0.38, -3.45, -2.0),
-        new THREE.Vector3(0.74, -2.25, -8.4),
-        new THREE.Vector3(-0.46, 0.22, -15.4),  // Punches UP through the y = 0 storm-cloud deck!
-        new THREE.Vector3(1.06, 3.12, -23.4),   // Sweeps wide across the warm golden stratosphere above the clouds!
-        new THREE.Vector3(0.0, 3.35, -33.8),    // Curves straight into the center of the Glowing Glass Gateway!
-        new THREE.Vector3(0.0, 3.35, -38.4),    // Glides cleanly through the glowing portal doorway!
+        new THREE.Vector3(-0.42, -3.95, -2.0),
+        new THREE.Vector3(0.78, -2.65, -8.5),
+        new THREE.Vector3(-0.52, -0.45, -15.2),
+        new THREE.Vector3(0.96, 2.85, -23.2),
+        new THREE.Vector3(0.0, 3.35, -33.8),
+        new THREE.Vector3(0.0, 3.35, -35.6),
+        new THREE.Vector3(-2.55, 3.5, -38.2),
       ],
       false,
       'centripetal',
@@ -1844,16 +2201,16 @@ export function ObsidianRock3D({
       }
     }
 
-    // 5c. 9 Stacked 3D Undulating Volumetric Cloud-Sea Strata (y = -2.75 up to y = +0.45):
-    // Dark brooding storm underbelly below -> sunlit molten golden-apricot cumulus ocean above!
+    // 5c. 12 Stacked 3D Undulating Volumetric Cloud-Sea Strata (y = -4.60 up to y = +0.50):
+    // Camera starts submerged inside heavy slate thunderclouds -> punches physically upward into golden-apricot cumulus ocean!
     const cloudStrataGeo = new THREE.PlaneGeometry(92, 72, 56, 44);
     stage2Disposables.push(cloudStrataGeo);
-    const cloudStrataCount = 9;
+    const cloudStrataCount = 12;
     const cloudStrataMats: THREE.ShaderMaterial[] = [];
 
     for (let l = 0; l < cloudStrataCount; l += 1) {
       const layerNorm = l / (cloudStrataCount - 1);
-      const layerY = -2.75 + layerNorm * 3.2; // -2.75 .. +0.45
+      const layerY = -4.6 + layerNorm * 5.1; // -4.60 .. +0.50
       const cMat = new THREE.ShaderMaterial({
         vertexShader: CLOUD_STRATA_VERTEX,
         fragmentShader: CLOUD_STRATA_FRAGMENT,
@@ -1862,6 +2219,7 @@ export function ObsidianRock3D({
           uLayerNorm: { value: layerNorm },
           uAltitude: { value: 0 },
           uSceneFade: { value: 1 },
+          uFlash: { value: 0 },
           uSignalPos: { value: new THREE.Vector3(0, -3.4, -2) },
         },
         transparent: true,
@@ -1878,16 +2236,23 @@ export function ObsidianRock3D({
       stage2WorldGroup.add(cMesh);
     }
 
-    // 5d. 18 Flanking Volumetric FBM Cloud-Tower Billows rushing past our climb corridor (zero hard circle edges!)
-    const cloudPuffGeo = new THREE.PlaneGeometry(9.5, 6.2);
+    // 5d. 44 Camera-Facing 3D Volumetric Thundercloud Billows (16 along storm corridor + 28 wide flanking/upper golden sea!)
+    const cloudPuffGeo = new THREE.PlaneGeometry(11.6, 7.8);
     stage2Disposables.push(cloudPuffGeo);
-    const cloudPuffs = Array.from({ length: 18 }, (_, i) => {
+    const cloudPuffs = Array.from({ length: 44 }, (_, i) => {
       const side = i % 2 === 0 ? -1 : 1;
-      const frac = i / 18;
-      const z = -4.5 - frac * 28.0;
-      const isTop = frac > 0.36 ? 1.0 : 0.0;
-      const y = isTop > 0.5 ? -0.35 + (i % 3) * 0.42 : -3.0 + (i % 4) * 0.58;
-      const x = side * (3.6 + (i % 4) * 1.65);
+      const isCorridor = i < 16;
+      const z = isCorridor ? -3.2 - (i / 16) * 18.5 : -3.8 - ((i - 16) / 28) * 31.0;
+      const isTop = isCorridor ? 0.0 : (i - 16) / 28 > 0.4 ? 1.0 : 0.0;
+      const y = isCorridor
+        ? -4.3 + (i % 5) * 0.88
+        : isTop > 0.5
+          ? -0.35 + (i % 3) * 0.42
+          : -3.4 + (i % 4) * 0.68;
+      const x = isCorridor
+        ? side * (1.35 + ((i * 1.31) % 2.4))
+        : side * (3.6 + ((i * 1.73) % 5.8));
+      const roll = ((i % 7) - 3) * 0.18;
 
       const pMat = new THREE.ShaderMaterial({
         vertexShader: CLOUD_STRATA_VERTEX,
@@ -1897,7 +2262,10 @@ export function ObsidianRock3D({
           uLayerNorm: { value: 0 },
           uSeed: { value: i * 1.37 },
           uIsTop: { value: isTop },
+          uAltitude: { value: 0 },
           uSceneFade: { value: 1 },
+          uFlash: { value: 0 },
+          uFlashPos: { value: new THREE.Vector3(0, -1.2, -16) },
           uSignalPos: { value: new THREE.Vector3() },
         },
         transparent: true,
@@ -1907,10 +2275,9 @@ export function ObsidianRock3D({
 
       const pMesh = new THREE.Mesh(cloudPuffGeo, pMat);
       pMesh.position.set(x, y, z);
-      pMesh.rotation.y = -side * 0.22;
       pMesh.renderOrder = -2;
       stage2WorldGroup.add(pMesh);
-      return { mesh: pMesh, mat: pMat, baseX: x, baseY: y };
+      return { mesh: pMesh, mat: pMat, baseX: x, baseY: y, roll };
     });
 
     // Warm Golden Sunlit Atmospheric Motes drifting high in the stratosphere above the cloud sea
@@ -2000,7 +2367,7 @@ export function ObsidianRock3D({
     const gatewayInnerTrimGeo = buildBeveledGlassGatewayGeometry(1.26, 1.96, 0.4, 0.018, 0.035);
     stage2Disposables.push(gatewayInnerTrimGeo);
     const gatewayInnerTrimMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.25, 0.84, 0.36),
+      color: new THREE.Color(0.82, 0.54, 0.22),
       transparent: true,
       opacity: 0.78,
       blending: THREE.AdditiveBlending,
@@ -2021,6 +2388,7 @@ export function ObsidianRock3D({
         uTime: { value: 0 },
         uActivate: { value: 0 },
         uRipple: { value: 0 },
+        uPassOpen: { value: 0 },
         uSceneFade: { value: 1 },
       },
       transparent: true,
@@ -2050,6 +2418,7 @@ export function ObsidianRock3D({
         uWarmth: { value: 0 },
         uTime: { value: 0 },
         uHeroU: { value: 0.34 },
+        uFade: { value: 1 },
       },
       transparent: true,
       blending: THREE.AdditiveBlending,
@@ -2081,6 +2450,571 @@ export function ObsidianRock3D({
     const stage2Halo = new THREE.Sprite(stage2HaloMat);
     stage2Halo.scale.set(0.11, 0.11, 1);
     stage2SparkGroup.add(stage2Halo);
+
+    // 6. NEW UNIVERSE — Stage 03: Convert (Option C: 3D Dual Light Streams, Smoked-Glass Hesitation Prism & Crystal Timepiece Rings)
+    const stage3WorldGroup = new THREE.Group();
+    stage3WorldGroup.visible = false;
+    scene.add(stage3WorldGroup);
+
+    const stage3Disposables: THREE.BufferGeometry[] = [];
+    const stage3Mats: THREE.Material[] = [];
+    const lockCenterPos = new THREE.Vector3(0.0, 3.35, -49.0);
+
+    // 6a. Architectural datum floor reflecting warm amber lock glow
+    const convertFloorGeo = new THREE.PlaneGeometry(42, 48);
+    stage3Disposables.push(convertFloorGeo);
+    const convertFloorMat = new THREE.ShaderMaterial({
+      vertexShader: SKY_BACKDROP_VERTEX,
+      fragmentShader: CONVERT_FLOOR_FRAGMENT,
+      uniforms: {
+        uSceneFade: { value: 0 },
+        uLock: { value: 0 },
+      },
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    stage3Mats.push(convertFloorMat);
+    const convertFloorMesh = new THREE.Mesh(convertFloorGeo, convertFloorMat);
+    convertFloorMesh.position.set(0, 1.48, -47.2);
+    convertFloorMesh.rotation.x = -Math.PI * 0.5;
+    convertFloorMesh.renderOrder = -4;
+    stage3WorldGroup.add(convertFloorMesh);
+
+    // 6b. 65 Quiet warm champagne atmospheric motes drifting inside the calm sanctuary
+    const s3DustCount = 65;
+    const s3DustArr = new Float32Array(s3DustCount * 3);
+    for (let i = 0; i < s3DustCount; i += 1) {
+      const rx = ((Math.sin(i * 53.7 + 12.1) * 43758.5453) % 1 + 1) % 1;
+      const ry = ((Math.sin(i * 97.3 + 29.5) * 28461.123) % 1 + 1) % 1;
+      const rz = ((Math.sin(i * 131.9 + 41.7) * 19384.712) % 1 + 1) % 1;
+      s3DustArr[i * 3] = (rx - 0.5) * 22;
+      s3DustArr[i * 3 + 1] = 1.4 + ry * 4.4;
+      s3DustArr[i * 3 + 2] = -37.0 - rz * 31.0;
+    }
+    const stage3DustGeo = new THREE.BufferGeometry();
+    stage3DustGeo.setAttribute('position', new THREE.BufferAttribute(s3DustArr, 3));
+    stage3Disposables.push(stage3DustGeo);
+    const stage3DustMat = new THREE.PointsMaterial({
+      color: new THREE.Color('#FDE68A'),
+      map: softMoteTex,
+      size: 0.065,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    stage3Mats.push(stage3DustMat);
+    const stage3DustPoints = new THREE.Points(stage3DustGeo, stage3DustMat);
+    stage3DustPoints.renderOrder = 2;
+    stage3WorldGroup.add(stage3DustPoints);
+
+    // 6c. Two converging 3D plasma light streams: Us (left, amber-gold) & Buyer (right, champagne-ivory)
+    const usCurve = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(-2.65, 3.52, -37.6),
+        new THREE.Vector3(-2.22, 3.28, -41.0),
+        new THREE.Vector3(-1.58, 3.46, -44.4),
+        new THREE.Vector3(-0.88, 3.36, -47.2),
+        new THREE.Vector3(0.0, 3.35, -49.0),
+      ],
+      false,
+      'centripetal',
+      0.5,
+    );
+    const buyerCurve = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(2.65, 3.18, -37.6),
+        new THREE.Vector3(2.2, 3.44, -41.2),
+        new THREE.Vector3(1.56, 3.24, -44.6),
+        new THREE.Vector3(0.88, 3.34, -47.2),
+        new THREE.Vector3(0.0, 3.35, -49.0),
+      ],
+      false,
+      'centripetal',
+      0.5,
+    );
+
+    const s3StreamSegs = 220;
+    const usRibbonGeo = new THREE.TubeGeometry(usCurve, s3StreamSegs, 0.036, 20, false);
+    stage3Disposables.push(usRibbonGeo);
+    const usRibbonMat = new THREE.ShaderMaterial({
+      vertexShader: TAIL_VERTEX,
+      fragmentShader: TAIL_FRAGMENT,
+      uniforms: {
+        uTip: { value: 0 },
+        uWarmth: { value: 1.0 },
+        uTime: { value: 0 },
+        uHeroU: { value: -0.1 },
+        uFade: { value: 0 },
+      },
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    stage3Mats.push(usRibbonMat);
+    const usRibbonMesh = new THREE.Mesh(usRibbonGeo, usRibbonMat);
+    usRibbonMesh.renderOrder = 5;
+    usRibbonGeo.setDrawRange(0, 0);
+    stage3WorldGroup.add(usRibbonMesh);
+
+    const buyerRibbonGeo = new THREE.TubeGeometry(buyerCurve, s3StreamSegs, 0.034, 20, false);
+    stage3Disposables.push(buyerRibbonGeo);
+    const buyerRibbonMat = new THREE.ShaderMaterial({
+      vertexShader: TAIL_VERTEX,
+      fragmentShader: TAIL_FRAGMENT,
+      uniforms: {
+        uTip: { value: 0 },
+        uWarmth: { value: 0.0 },
+        uTime: { value: 0 },
+        uHeroU: { value: 0.72 },
+        uFade: { value: 0 },
+      },
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    stage3Mats.push(buyerRibbonMat);
+    const buyerRibbonMesh = new THREE.Mesh(buyerRibbonGeo, buyerRibbonMat);
+    buyerRibbonMesh.renderOrder = 5;
+    buyerRibbonGeo.setDrawRange(0, 0);
+    stage3WorldGroup.add(buyerRibbonMesh);
+
+    const usSparkGroup = new THREE.Group();
+    usSparkGroup.renderOrder = 8;
+    stage3WorldGroup.add(usSparkGroup);
+    const usCoreMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.38, 0.88, 0.34),
+      transparent: true,
+      opacity: 0,
+    });
+    stage3Mats.push(usCoreMat);
+    usSparkGroup.add(new THREE.Mesh(coreBallGeo, usCoreMat));
+    const usHaloMat = new THREE.SpriteMaterial({
+      map: softMoteTex,
+      color: new THREE.Color('#F59E0B'),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: false,
+    });
+    stage3Mats.push(usHaloMat);
+    const usHalo = new THREE.Sprite(usHaloMat);
+    usHalo.scale.set(0.22, 0.22, 1);
+    usSparkGroup.add(usHalo);
+
+    const buyerSparkGroup = new THREE.Group();
+    buyerSparkGroup.renderOrder = 8;
+    stage3WorldGroup.add(buyerSparkGroup);
+    const buyerCoreMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.86, 0.96, 1.35),
+      transparent: true,
+      opacity: 0,
+    });
+    stage3Mats.push(buyerCoreMat);
+    buyerSparkGroup.add(new THREE.Mesh(coreBallGeo, buyerCoreMat));
+    const buyerHaloMat = new THREE.SpriteMaterial({
+      map: softMoteTex,
+      color: new THREE.Color('#BAE6FD'),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: false,
+    });
+    stage3Mats.push(buyerHaloMat);
+    const buyerHalo = new THREE.Sprite(buyerHaloMat);
+    buyerHalo.scale.set(0.21, 0.21, 1);
+    buyerSparkGroup.add(buyerHalo);
+
+    // 6d. Three volumetric arcing 3D exchange pulse bridges + travelling glowing 3D message capsules
+    const pulseCapsuleGeo = new THREE.SphereGeometry(0.044, 16, 16);
+    stage3Disposables.push(pulseCapsuleGeo);
+    const arcSpecs = [
+      {
+        curve: new THREE.QuadraticBezierCurve3(
+          usCurve.getPointAt(0.34),
+          new THREE.Vector3(0.0, 3.86, -41.8),
+          buyerCurve.getPointAt(0.48),
+        ),
+        tint: new THREE.Color(1.32, 0.84, 0.3),
+        haloHex: '#F59E0B',
+      },
+      {
+        curve: new THREE.QuadraticBezierCurve3(
+          buyerCurve.getPointAt(0.56),
+          new THREE.Vector3(0.0, 2.84, -44.8),
+          usCurve.getPointAt(0.68),
+        ),
+        tint: new THREE.Color(0.76, 0.95, 1.32),
+        haloHex: '#BAE6FD',
+      },
+      {
+        curve: new THREE.QuadraticBezierCurve3(
+          usCurve.getPointAt(0.78),
+          new THREE.Vector3(-0.34, 3.54, -47.9),
+          lockCenterPos.clone(),
+        ),
+        tint: new THREE.Color(1.45, 0.96, 0.4),
+        haloHex: '#FBBF24',
+      },
+    ];
+    const exchangeArcs = arcSpecs.map((spec) => {
+      const geo = new THREE.TubeGeometry(spec.curve, 64, 0.022, 16, false);
+      stage3Disposables.push(geo);
+      const mat = new THREE.ShaderMaterial({
+        vertexShader: EXCHANGE_PULSE_VERTEX,
+        fragmentShader: EXCHANGE_PULSE_FRAGMENT,
+        uniforms: {
+          uPulse: { value: 0 },
+          uFade: { value: 0 },
+          uTint: { value: spec.tint },
+        },
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      stage3Mats.push(mat);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.renderOrder = 6;
+      stage3WorldGroup.add(mesh);
+
+      const orbGroup = new THREE.Group();
+      orbGroup.renderOrder = 8;
+      orbGroup.visible = false;
+      stage3WorldGroup.add(orbGroup);
+
+      const orbCoreMat = new THREE.MeshBasicMaterial({
+        color: spec.tint.clone(),
+        transparent: true,
+        opacity: 0,
+      });
+      stage3Mats.push(orbCoreMat);
+      const orbCapsule = new THREE.Mesh(pulseCapsuleGeo, orbCoreMat);
+      orbCapsule.scale.set(0.85, 0.85, 2.15);
+      orbGroup.add(orbCapsule);
+
+      const orbHaloMat = new THREE.SpriteMaterial({
+        map: softMoteTex,
+        color: new THREE.Color(spec.haloHex),
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        depthTest: false,
+      });
+      stage3Mats.push(orbHaloMat);
+      const orbHalo = new THREE.Sprite(orbHaloMat);
+      orbHalo.scale.set(0.32, 0.32, 1);
+      orbGroup.add(orbHalo);
+
+      return { mesh, mat, curve: spec.curve, orbGroup, orbCoreMat, orbHaloMat };
+    });
+
+    // 6e. Center 3D Sculpture: Dual-Faceted Smoked-Glass Hesitation Prism + Dual Tilted Crystal Timepiece Rings
+    const stage3LockGroup = new THREE.Group();
+    stage3LockGroup.position.copy(lockCenterPos);
+    stage3WorldGroup.add(stage3LockGroup);
+
+    const hesitationPrismGroup = new THREE.Group();
+    stage3LockGroup.add(hesitationPrismGroup);
+
+    const hesitationPrismGeo = new THREE.OctahedronGeometry(0.82, 0);
+    const hesitationInnerGeo = new THREE.OctahedronGeometry(0.54, 0);
+    stage3Disposables.push(hesitationPrismGeo, hesitationInnerGeo);
+    const hesitationPrismMat = new THREE.ShaderMaterial({
+      vertexShader: HERO_TEAR_WORLD_VERTEX,
+      fragmentShader: HESITATION_PRISM_FRAGMENT,
+      uniforms: {
+        uResolve: { value: 0 },
+        uSceneFade: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: true,
+      depthTest: true,
+    });
+    stage3Mats.push(hesitationPrismMat);
+    const hesitationPrismOuter = new THREE.Mesh(hesitationPrismGeo, hesitationPrismMat);
+    hesitationPrismOuter.renderOrder = 3;
+    hesitationPrismGroup.add(hesitationPrismOuter);
+
+    const hesitationPrismInner = new THREE.Mesh(hesitationInnerGeo, hesitationPrismMat);
+    hesitationPrismInner.rotation.set(-0.24, 0.78, -0.18);
+    hesitationPrismInner.renderOrder = 3;
+    hesitationPrismGroup.add(hesitationPrismInner);
+
+    const resolveMoteCount = 44;
+    const resolveMoteArr = new Float32Array(resolveMoteCount * 3);
+    for (let i = 0; i < resolveMoteCount; i += 1) {
+      const y = 1 - (i / (resolveMoteCount - 1)) * 2;
+      const radAtY = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = i * 2.39996323;
+      const r = 0.48 + (i % 5) * 0.14;
+      resolveMoteArr[i * 3] = Math.cos(theta) * radAtY * r;
+      resolveMoteArr[i * 3 + 1] = y * r;
+      resolveMoteArr[i * 3 + 2] = Math.sin(theta) * radAtY * r;
+    }
+    const resolveMotesGeo = new THREE.BufferGeometry();
+    resolveMotesGeo.setAttribute('position', new THREE.BufferAttribute(resolveMoteArr, 3));
+    stage3Disposables.push(resolveMotesGeo);
+    const resolveMotesMat = new THREE.PointsMaterial({
+      color: new THREE.Color('#FDE68A'),
+      map: softMoteTex,
+      size: 0.095,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    stage3Mats.push(resolveMotesMat);
+    const resolveMotesPoints = new THREE.Points(resolveMotesGeo, resolveMotesMat);
+    resolveMotesPoints.renderOrder = 6;
+    stage3LockGroup.add(resolveMotesPoints);
+
+    // Outer chamfered crystal alignment ring
+    const outerLockGroup = new THREE.Group();
+    stage3LockGroup.add(outerLockGroup);
+    const outerLockGeo = buildChamferedRingGeometry(1.48, 0.095, 0.14);
+    stage3Disposables.push(outerLockGeo);
+    const outerLockMat = new THREE.ShaderMaterial({
+      vertexShader: GLASS_GATEWAY_VERTEX,
+      fragmentShader: GLASS_GATEWAY_FRAGMENT,
+      uniforms: {
+        uActivate: { value: 0 },
+        uTime: { value: 0 },
+        uSceneFade: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: true,
+      depthTest: true,
+    });
+    stage3Mats.push(outerLockMat);
+    const outerLockMesh = new THREE.Mesh(outerLockGeo, outerLockMat);
+    outerLockMesh.renderOrder = 4;
+    outerLockGroup.add(outerLockMesh);
+
+    // Inner chamfered crystal timepiece ring + 12 horology ticks + iconic 2 o'clock golden booked-slot sector & dial needle
+    const innerLockGroup = new THREE.Group();
+    stage3LockGroup.add(innerLockGroup);
+    const innerLockGeo = buildChamferedRingGeometry(1.06, 0.074, 0.11);
+    stage3Disposables.push(innerLockGeo);
+    const innerLockMat = new THREE.ShaderMaterial({
+      vertexShader: GLASS_GATEWAY_VERTEX,
+      fragmentShader: GLASS_GATEWAY_FRAGMENT,
+      uniforms: {
+        uActivate: { value: 0 },
+        uTime: { value: 0 },
+        uSceneFade: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: true,
+      depthTest: true,
+    });
+    stage3Mats.push(innerLockMat);
+    const innerLockMesh = new THREE.Mesh(innerLockGeo, innerLockMat);
+    innerLockMesh.renderOrder = 4;
+    innerLockGroup.add(innerLockMesh);
+
+    const innerGoldTrimGeo = new THREE.TorusGeometry(0.94, 0.008, 12, 120);
+    stage3Disposables.push(innerGoldTrimGeo);
+    const innerGoldTrimMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.85, 0.56, 0.22),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    stage3Mats.push(innerGoldTrimMat);
+    const innerGoldTrimMesh = new THREE.Mesh(innerGoldTrimGeo, innerGoldTrimMat);
+    innerGoldTrimMesh.renderOrder = 5;
+    innerLockGroup.add(innerGoldTrimMesh);
+
+    const tickGeoNormal = new THREE.BoxGeometry(0.016, 0.075, 0.024);
+    const tickGeoBooked = new THREE.BoxGeometry(0.026, 0.125, 0.032);
+    stage3Disposables.push(tickGeoNormal, tickGeoBooked);
+    const normalTickMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.95, 0.72, 0.42),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const bookedTickMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.42, 0.96, 0.34),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    stage3Mats.push(normalTickMat, bookedTickMat);
+    for (let k = 0; k < 12; k += 1) {
+      const ang = Math.PI * 0.5 - (k / 12) * Math.PI * 2;
+      const isBooked = k === 2;
+      const tickMesh = new THREE.Mesh(
+        isBooked ? tickGeoBooked : tickGeoNormal,
+        isBooked ? bookedTickMat : normalTickMat,
+      );
+      tickMesh.position.set(Math.cos(ang) * 0.86, Math.sin(ang) * 0.86, 0.01);
+      tickMesh.rotation.z = ang - Math.PI * 0.5;
+      tickMesh.renderOrder = 5;
+      innerLockGroup.add(tickMesh);
+    }
+
+    // Illuminated 2 o'clock 1-hour booked time-slot sector + sculpted arc + sweeping timepiece pointer needle
+    const bookedSlotGroup = new THREE.Group();
+    innerLockGroup.add(bookedSlotGroup);
+
+    const bookedArcGeo = new THREE.TorusGeometry(0.86, 0.026, 14, 36, Math.PI / 6);
+    const bookedSectorGeo = new THREE.RingGeometry(
+      0.64,
+      0.9,
+      28,
+      1,
+      Math.PI / 12,
+      Math.PI / 6,
+    );
+    const bookedNeedleGeo = new THREE.BoxGeometry(0.6, 0.018, 0.022);
+    stage3Disposables.push(bookedArcGeo, bookedSectorGeo, bookedNeedleGeo);
+
+    const bookedArcMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.48, 0.98, 0.36),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const bookedSectorMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.15, 0.68, 0.2),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    stage3Mats.push(bookedArcMat, bookedSectorMat);
+
+    const bookedArcMesh = new THREE.Mesh(bookedArcGeo, bookedArcMat);
+    bookedArcMesh.rotation.z = Math.PI / 12;
+    bookedArcMesh.position.z = 0.014;
+    bookedArcMesh.renderOrder = 6;
+    bookedSlotGroup.add(bookedArcMesh);
+
+    const bookedSectorMesh = new THREE.Mesh(bookedSectorGeo, bookedSectorMat);
+    bookedSectorMesh.position.z = 0.008;
+    bookedSectorMesh.renderOrder = 5;
+    bookedSlotGroup.add(bookedSectorMesh);
+
+    const bookedNeedleMesh = new THREE.Mesh(bookedNeedleGeo, bookedArcMat);
+    const bookedCenterAng = Math.PI / 6;
+    bookedNeedleMesh.position.set(
+      Math.cos(bookedCenterAng) * 0.38,
+      Math.sin(bookedCenterAng) * 0.38,
+      0.014,
+    );
+    bookedNeedleMesh.rotation.z = bookedCenterAng;
+    bookedNeedleMesh.renderOrder = 6;
+    bookedSlotGroup.add(bookedNeedleMesh);
+
+    const lockVeilGeo = new THREE.PlaneGeometry(1.88, 1.88);
+    stage3Disposables.push(lockVeilGeo);
+    const lockVeilMat = new THREE.ShaderMaterial({
+      vertexShader: SKY_BACKDROP_VERTEX,
+      fragmentShader: LOCK_VEIL_FRAGMENT,
+      uniforms: {
+        uTime: { value: 0 },
+        uActivate: { value: 0 },
+        uRipple: { value: 0 },
+        uPassOpen: { value: 0 },
+        uSceneFade: { value: 0 },
+      },
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    stage3Mats.push(lockVeilMat);
+    const lockVeilMesh = new THREE.Mesh(lockVeilGeo, lockVeilMat);
+    lockVeilMesh.renderOrder = 5;
+    innerLockGroup.add(lockVeilMesh);
+
+    const lockJewelGroup = new THREE.Group();
+    lockJewelGroup.renderOrder = 8;
+    stage3LockGroup.add(lockJewelGroup);
+    const lockJewelGeo = new THREE.SphereGeometry(0.042, 20, 20);
+    stage3Disposables.push(lockJewelGeo);
+    const lockJewelMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.45, 1.06, 0.58),
+      transparent: true,
+      opacity: 0,
+    });
+    stage3Mats.push(lockJewelMat);
+    lockJewelGroup.add(new THREE.Mesh(lockJewelGeo, lockJewelMat));
+    const lockJewelHaloMat = new THREE.SpriteMaterial({
+      map: softMoteTex,
+      color: new THREE.Color('#FCD34D'),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: false,
+    });
+    stage3Mats.push(lockJewelHaloMat);
+    const lockJewelHalo = new THREE.Sprite(lockJewelHaloMat);
+    lockJewelHalo.scale.set(0.34, 0.34, 1);
+    lockJewelGroup.add(lockJewelHalo);
+
+    // 6f. Beat 4: Fused steady golden-white beam shooting forward along -Z toward Stage 04
+    const fusedCurve = new THREE.LineCurve3(
+      new THREE.Vector3(0, 3.35, -49.0),
+      new THREE.Vector3(0, 3.35, -69.0),
+    );
+    const fusedSegs = 120;
+    const fusedBeamGeo = new THREE.TubeGeometry(fusedCurve, fusedSegs, 0.036, 20, false);
+    stage3Disposables.push(fusedBeamGeo);
+    const fusedBeamMat = new THREE.ShaderMaterial({
+      vertexShader: TAIL_VERTEX,
+      fragmentShader: TAIL_FRAGMENT,
+      uniforms: {
+        uTip: { value: 0 },
+        uWarmth: { value: 0.86 },
+        uTime: { value: 0 },
+        uHeroU: { value: -0.1 },
+        uFade: { value: 0 },
+      },
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    stage3Mats.push(fusedBeamMat);
+    const fusedBeamMesh = new THREE.Mesh(fusedBeamGeo, fusedBeamMat);
+    fusedBeamMesh.renderOrder = 6;
+    fusedBeamGeo.setDrawRange(0, 0);
+    stage3WorldGroup.add(fusedBeamMesh);
+
+    const fusedSparkGroup = new THREE.Group();
+    fusedSparkGroup.renderOrder = 8;
+    stage3WorldGroup.add(fusedSparkGroup);
+    const fusedCoreMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.45, 1.05, 0.56),
+      transparent: true,
+      opacity: 0,
+    });
+    stage3Mats.push(fusedCoreMat);
+    fusedSparkGroup.add(new THREE.Mesh(coreBallGeo, fusedCoreMat));
+    const fusedHaloMat = new THREE.SpriteMaterial({
+      map: softMoteTex,
+      color: new THREE.Color('#FBBF24'),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: false,
+    });
+    stage3Mats.push(fusedHaloMat);
+    const fusedHalo = new THREE.Sprite(fusedHaloMat);
+    fusedHalo.scale.set(0.26, 0.26, 1);
+    fusedSparkGroup.add(fusedHalo);
 
     // Studio lights for Opening Velvet Obsidian (0% -> 60.5%)
     const ambient = new THREE.AmbientLight('#0E131D', 0.26);
@@ -2139,10 +3073,16 @@ export function ObsidianRock3D({
     const stage2SparkVec = new THREE.Vector3();
     const stage2AheadVec = new THREE.Vector3();
     const stage2TanVec = new THREE.Vector3();
+    const stage2FlashPos = new THREE.Vector3(0, -1.2, -16);
     const stage2ChasePosVec = new THREE.Vector3();
     const stage2ChaseLookVec = new THREE.Vector3();
     const stage2DwellPosVec = new THREE.Vector3();
     const stage2DwellLookVec = new THREE.Vector3();
+    const s3UsSparkVec = new THREE.Vector3();
+    const s3BuyerSparkVec = new THREE.Vector3();
+    const s3FusedSparkVec = new THREE.Vector3();
+    const s3OrbPosVec = new THREE.Vector3();
+    const s3OrbLookVec = new THREE.Vector3();
     const portalEndLookVec = new THREE.Vector3(0, 0, -2.2);
     const overheadStartPos = new THREE.Vector3();
     const pullCenterPos = new THREE.Vector3();
@@ -2152,16 +3092,17 @@ export function ObsidianRock3D({
     const starStage1Color = new THREE.Color('#E2F2FF');
     let prevWorldId = 0;
 
-    // 1500vh total spacer:
-    // p1 = p * (1500 / 1320) keeps Opening (252vh) + Stage 01 Target (876vh) 100% pixel-identical in physical scroll speed,
-    // while keeping Stage 02 Reach ("Breaking Above the Storm Clouds") short, punchy & cinematic (~372vh, p2: 0 -> 1)!
-    const STAGE1_SCROLL_SCALE = 1500 / 1320;
+    // 1920vh total spacer: 1500vh Stages 00-02 (unchanged speed!) + 420vh Stage 03 Convert
+    const STAGE1_SCROLL_SCALE = 1920 / 1320;
+    const STAGE2_END_P = 1500 / 1920;
     const OPEN_SHARE = 0.303;
 
     function sampleOrbitAndBreachCamera(
       p1: number,
       p2: number,
+      p3: number,
       inStage2: boolean,
+      inStage3: boolean,
       runT: number,
       stage2RunT: number,
       isMobile: boolean,
@@ -2220,10 +3161,8 @@ export function ObsidianRock3D({
         return 0;
       }
 
-      // STAGE 02 — REACH: BREAKING ABOVE THE STORM CLOUDS -> WARM GOLDEN STRATOSPHERE & GLASS GATEWAY (p2: 0 -> 1):
-      // - p2 0.00 -> 0.72: Climb out of dark rolling storm clouds (y=-3.2), punch UP through the y=0 cloud deck, & arc across the golden sky!
-      // - p2 0.72 -> 0.87: Hero framing in front of the floating Glowing Glass Gateway above the golden cloud ocean!
-      // - p2 0.87 -> 1.00: Glide straight through the glowing glass doorway!
+      // STAGE 02 — REACH: POV Signal Pursuit up through dark 3D storm thunderclouds & drowning dim sparks ->
+      // breaks above the cloud deck to reveal the warm golden-orange sky & Glowing Glass Gateway ahead!
       if (inStage2) {
         const track2U = Math.min(s2GatewayU, Math.max(0.01, stage2RunT));
         const ahead2U = Math.min(s2GatewayU + 0.02, track2U + 0.035);
@@ -2241,25 +3180,50 @@ export function ObsidianRock3D({
         );
         stage2ChaseLookVec.lerpVectors(stage2SparkVec, stage2AheadVec, 0.38);
 
-        const gateHoldBlend = easeInOutCubic(smoothstep(0.65, 0.76, p2));
-        const passThrough = Math.pow(smoothstep(0.86, 1.0, p2), 2.0);
-        const viewBack = (isMobile ? 7.2 : 5.8) * (1 - passThrough) - 1.2 * passThrough;
+        const gateHoldBlend = easeInOutCubic(smoothstep(0.56, 0.68, p2));
+        const passThrough = easeInOutCubic(smoothstep(0.86, 1.0, p2));
+        const startBack = isMobile ? 11.4 : 10.4;
+        const viewBack = startBack * (1 - passThrough) - 1.6 * passThrough;
 
         stage2DwellPosVec.set(
           0,
-          gatewayCenterPos.y + 0.05 * (1 - passThrough),
+          gatewayCenterPos.y,
           gatewayCenterPos.z + viewBack,
         );
         stage2DwellLookVec.set(
           0,
           gatewayCenterPos.y,
-          gatewayCenterPos.z - 1.2 * passThrough,
+          gatewayCenterPos.z - 14.0 * passThrough,
         );
 
         outPos.lerpVectors(stage2ChasePosVec, stage2DwellPosVec, gateHoldBlend);
         outLook.lerpVectors(stage2ChaseLookVec, stage2DwellLookVec, gateHoldBlend);
 
         return -stage2TanVec.x * 0.12 * (1 - gateHoldBlend);
+      }
+
+      // STAGE 03 — CONVERT: Starts seamlessly right past the Glass Gateway (0, 3.35, -35.6) ->
+      // sweeps dynamically alongside dual streams -> locks close & square on the crystal timepiece ring -> exits forward!
+      if (inStage3) {
+        const glideT = easeInOutCubic(smoothstep(0.0, 0.56, p3));
+        const lockBack = isMobile ? 9.0 : 7.4;
+        const arcEnv = Math.sin(glideT * Math.PI);
+        const camX = Math.sin(glideT * Math.PI * 2.0) * (isMobile ? 0.55 : 1.05) * arcEnv;
+        const camY = 3.35 + (isMobile ? 0.34 : 0.52) * arcEnv;
+        const camZ = -35.6 + (-49.0 + lockBack - -35.6) * glideT;
+        const exitPass = Math.pow(smoothstep(0.86, 1.0, p3), 1.75);
+
+        outPos.set(
+          camX * (1 - exitPass),
+          camY * (1 - exitPass) + 3.35 * exitPass,
+          camZ - (lockBack + 2.4) * exitPass,
+        );
+        outLook.set(
+          camX * 0.18 * (1 - exitPass),
+          3.35 - 0.08 * arcEnv * (1 - exitPass),
+          -48.0 - 1.0 * glideT - 14.0 * exitPass,
+        );
+        return -camX * 0.048 * (1 - exitPass);
       }
 
       // STAGE 01 — TARGET JOURNEY (19.1% -> 85.5% of p1):
@@ -2314,12 +3278,14 @@ export function ObsidianRock3D({
       // Camera follows the revolving signal 2.15 full revolutions around heroTargetCenter at steady viewing distance, then dives inside at 0.815 -> 0.855!
       const orbitBlend = easeInOutCubic(smoothstep(0.545, 0.59, p1));
       const orbitProgress = Math.max(0, Math.min(1, (p1 - 0.565) / 0.29));
-      const plungeIn = Math.pow(smoothstep(0.815, 0.855, p1), 2.15);
+      const plungeT = smoothstep(0.812, 0.855, p1);
+      const plungeIn = plungeT * plungeT * (3 - 2 * plungeT);
 
       const finalDist = isMobile ? 4.35 : 3.55;
+      const endPlungeDist = isMobile ? 3.25 : 3.05;
       // Match camera azimuth smoothly with the signal's 2.2 revolutions around heroTargetCenter (trailing slightly behind the spark!)
-      const camTheta = -0.36 + orbitProgress * Math.PI * 2 * 2.15;
-      const orbitRadius = finalDist * (1 - plungeIn) + 0.05 * plungeIn;
+      const camTheta = -0.36 + (orbitProgress - 0.06 * plungeIn) * Math.PI * 2 * 2.15;
+      const orbitRadius = finalDist * (1 - plungeIn) + endPlungeDist * plungeIn;
       const orbitElev =
         Math.sin(camTheta * 1.0 - 0.3) * 0.38 * (1 - plungeIn);
 
@@ -2370,17 +3336,25 @@ export function ObsidianRock3D({
       }
 
       if (!s.reducedMotion) {
-        const scrollLerp = 1 - Math.exp(-8.0 * dt);
+        const scrollLerp = 1 - Math.exp(-12.0 * dt);
         smoothP += (s.scrollProgress - smoothP) * scrollLerp;
       } else {
         smoothP = 0;
       }
       const p = s.reducedMotion ? 0 : smoothP;
+      s.smoothScrollProgress = p;
       const p1Raw = p * STAGE1_SCROLL_SCALE;
       const p1 = Math.min(1, p1Raw);
       const pOpen = p1 / OPEN_SHARE;
       const stage2StartP = 0.855 / STAGE1_SCROLL_SCALE;
-      const p2 = Math.max(0, Math.min(1, (p - stage2StartP) / (1 - stage2StartP)));
+      const p2 = Math.max(
+        0,
+        Math.min(1, (p - stage2StartP) / (STAGE2_END_P - stage2StartP)),
+      );
+      const p3 = Math.max(
+        0,
+        Math.min(1, (p - STAGE2_END_P) / (1 - STAGE2_END_P)),
+      );
 
       const pullStrength = smoothstep(0.5, 0.59, pOpen);
       vortexUniforms.uPull.value = pullStrength;
@@ -2391,15 +3365,17 @@ export function ObsidianRock3D({
       const bubbleZoomScale = 1 + accelEase * 2.2;
       const obsidianFadeOut = 1 - smoothstep(0.595, 0.635, pOpen);
 
-      const inStage2 = p1Raw >= 0.855;
-      const inUniverse = pOpen >= 0.605 && !inStage2;
+      const inStage3 = p >= STAGE2_END_P;
+      const inStage2 = p1Raw >= 0.855 && !inStage3;
+      const inUniverse = pOpen >= 0.605 && !inStage2 && !inStage3;
       const inAnyPostBreach = pOpen >= 0.605;
-      const curWorldId = inStage2 ? 2 : inUniverse ? 1 : 0;
+      const curWorldId = inStage2 || inStage3 ? 2 : inUniverse ? 1 : 0;
       const universeAppear = inAnyPostBreach ? 1 : 0;
 
       universeWorldGroup.visible = inUniverse;
       stage2WorldGroup.visible = inStage2;
-      starField.visible = !inStage2;
+      stage3WorldGroup.visible = (inStage2 && p2 >= 0.84) || inStage3;
+      starField.visible = !inStage2 && !inStage3;
       bloomPass.enabled = inAnyPostBreach;
 
       // Unified Stage 01 Signal Progress (driven by p1 so speed is 100% pixel-identical!):
@@ -2417,16 +3393,18 @@ export function ObsidianRock3D({
       }
       pipelineCurve.getPointAt(runT, ballPosVec);
 
+      const isMobile = (container ? container.clientWidth : 1000) < 640;
       const marketLock = s.reducedMotion ? 1 : smoothstep(0.545, 0.6, p1);
-      const divePortalRaw = Math.max(0, Math.min(1, (p1 - 0.805) / 0.05));
+      const stage1ExitFade = s.reducedMotion ? 1 : 1 - smoothstep(0.808, 0.83, p1);
+      const plungeT = s.reducedMotion ? 0 : smoothstep(0.812, 0.855, p1);
 
-      // Stage 02 Reach Signal Progress (short, smooth climb out of storm clouds -> golden stratosphere -> through Glass Gateway!):
-      let stage2RunT = 0;
+      // Stage 02 Reach Signal Progress: flies up through dark storm clouds -> breaks out -> enters Glass Gateway!
+      let stage2RunT = s2GatewayU;
       if (!s.reducedMotion && inStage2) {
-        if (p2 <= 0.75) {
-          stage2RunT = smoothstep(0.01, 0.75, p2) * s2GatewayU;
+        if (p2 <= 0.68) {
+          stage2RunT = 0.072 + smoothstep(0.0, 0.68, p2) * (s2GatewayU - 0.072);
         } else {
-          const exitLin = smoothstep(0.85, 0.99, p2);
+          const exitLin = smoothstep(0.87, 0.99, p2);
           stage2RunT = s2GatewayU + exitLin * (1.0 - s2GatewayU);
         }
       }
@@ -2460,26 +3438,44 @@ export function ObsidianRock3D({
       }
 
       if (inUniverse) {
+        const preStormSkyAlpha = s.reducedMotion ? 0 : smoothstep(0.816, 0.84, p1);
+        stage2SkyMesh.visible = preStormSkyAlpha > 0.004;
+        stage2SkyMesh.renderOrder = -5;
+        if (stage2SkyMesh.visible) {
+          stage2SkyMat.uniforms.uTime.value = elapsedSec;
+          stage2SkyMat.uniforms.uAltitude.value = 0;
+          stage2SkyMat.uniforms.uSceneFade.value = preStormSkyAlpha;
+          stage2SkyMat.uniforms.uFlash.value = 0;
+          stage2SkyMat.uniforms.uEntryBurst.value = 0;
+          stage2SkyMat.uniforms.uConvertMix.value = 0;
+          stage2SkyMat.uniforms.uConvertLock.value = 0;
+        }
+        s.stage2Altitude = 0;
+
         const lockEase = easeInOutCubic(marketLock);
 
         skyMat.uniforms.uTime.value = elapsedSec;
         skyMat.uniforms.uWarmth.value = lockEase;
+        skyMat.uniforms.uExitFade.value = stage1ExitFade;
+
+        apacheFieldMat.uniforms.uExitFade.value = stage1ExitFade;
+        tearsInstanced.visible = stage1ExitFade > 0.01;
 
         heroTearMat.uniforms.uLock.value = lockEase;
         heroTearMat.uniforms.uTime.value = elapsedSec;
-        heroTearMat.uniforms.uPortal.value = smoothstep(0.15, 0.92, divePortalRaw);
-        const coreZoomScale =
-          0.94 + Math.pow(smoothstep(0.2, 1.0, divePortalRaw), 2.1) * 2.25;
+        heroTearMat.uniforms.uPortal.value = s.reducedMotion
+          ? 0
+          : smoothstep(0.812, 0.854, p1);
+        const coreZoomScale = 0.94 + Math.pow(plungeT, 1.75) * 1.71;
         heroTearMesh.scale.setScalar(coreZoomScale);
 
         // Keep Hero Target Apache Tear 100% STATUE-STILL in world space (zero spin — WE move around it!)
         heroTearMesh.rotation.set(0.06, 0.34, -0.06);
 
-        orbitArcMatA.uniforms.uLock.value =
-          lockEase * (1 - smoothstep(0.25, 0.85, divePortalRaw));
+        const arcExit = s.reducedMotion ? 1 : 1 - smoothstep(0.794, 0.816, p1);
+        orbitArcMatA.uniforms.uLock.value = lockEase * arcExit;
         orbitArcMatA.uniforms.uTime.value = elapsedSec * 0.25;
-        orbitArcMatB.uniforms.uLock.value =
-          lockEase * (1 - smoothstep(0.25, 0.85, divePortalRaw));
+        orbitArcMatB.uniforms.uLock.value = lockEase * arcExit;
         orbitArcMatB.uniforms.uTime.value = elapsedSec * 0.25;
 
         // Probe & pass each of the 4 wide left-right Candidate Rocks as the leading signal spark grazes past!
@@ -2488,6 +3484,7 @@ export function ObsidianRock3D({
           const cn = candidateNodes[c];
           const floatY = s.reducedMotion ? 0 : Math.sin(elapsedSec * 0.75 + c * 1.7) * 0.1;
           cn.group.position.set(cn.spec.pos.x, cn.spec.pos.y + floatY, cn.spec.pos.z);
+          cn.group.visible = stage1ExitFade > 0.01;
           if (!s.reducedMotion) {
             cn.mesh.rotation.y = cn.spec.rot[1] + elapsedSec * 0.16;
             cn.ring.rotation.z = cn.spec.ringRot[2] + elapsedSec * 0.45;
@@ -2497,9 +3494,14 @@ export function ObsidianRock3D({
           const signedDz = (cn.group.position.z - ballPosVec.z) * 0.38;
           cn.mat.uniforms.uProbe.value = probe;
           cn.mat.uniforms.uScanY.value = Math.max(-1.0, Math.min(1.0, signedDz));
-          cn.ringMat.opacity = probe * 0.76;
+          cn.mat.uniforms.uExitFade.value = stage1ExitFade;
+          cn.ringMat.opacity = probe * 0.76 * stage1ExitFade;
           cn.ring.scale.setScalar(cn.spec.scale * (0.92 + (1 - probe) * 0.18));
         }
+
+        dustNearCyan.mat.opacity = 0.4 * stage1ExitFade;
+        dustMidIce.mat.opacity = 0.52 * stage1ExitFade;
+        dustWarmGold.mat.opacity = 0.48 * stage1ExitFade;
 
         for (let i = 0; i < tearCount; i += 1) {
           const ts = tearSeeds[i];
@@ -2533,10 +3535,10 @@ export function ObsidianRock3D({
         }
       }
 
-      // Unified Stage 01 shooting-star spark & plasma ribbon (arrives, revolves 2.2x around stationary Target, & dives straight into its core!)
+      // Unified Stage 01 shooting-star spark & plasma ribbon (arrives, revolves 2.2x around stationary Target, & fades cleanly before diving!)
       signalDotGroup.position.copy(ballPosVec);
       const dotFade = inUniverse
-        ? smoothstep(0.194, 0.212, p1) * (1 - smoothstep(0.832, 0.852, p1))
+        ? smoothstep(0.194, 0.212, p1) * (1 - smoothstep(0.798, 0.820, p1))
         : 0;
       signalDotGroup.visible = dotFade > 0.005;
       signalDotGroup.scale.setScalar(1.0 + Math.sin(elapsedSec * 5.2) * 0.05);
@@ -2548,43 +3550,93 @@ export function ObsidianRock3D({
       coreBallMat.opacity = dotFade;
       haloMat.opacity = dotFade * 0.52;
 
+      const tailFade = inUniverse ? 1 - smoothstep(0.796, 0.818, p1) : 0;
       const segs = Math.floor(runT * tubularSegments);
       const indexCount = segs * radialSegments * 6;
       tailRibbonGeo.setDrawRange(0, indexCount);
       tailRibbonMat.uniforms.uTip.value = runT;
       tailRibbonMat.uniforms.uWarmth.value = marketLock;
       tailRibbonMat.uniforms.uTime.value = elapsedSec;
+      tailRibbonMat.uniforms.uFade.value = tailFade;
       tailRibbonMesh.visible =
-        inUniverse && runT > 0.004 && divePortalRaw < 0.92;
+        inUniverse && runT > 0.004 && tailFade > 0.006;
 
-      // Stage 02 Reach ("Breaking Above the Storm Clouds") Real-Time Choreography
+      // Stage 02 Reach (Dark Storm Clouds -> Golden Stratosphere & Floating Glass Gateway)
       if (inStage2) {
         stage2Curve.getPointAt(stage2RunT, stage2SparkVec);
 
-        // Smooth altitude progression: 0 inside dark storm clouds -> 1 soaring high in the warm golden-orange stratosphere!
-        const altitude = smoothstep(-2.6, 2.4, stage2SparkVec.y);
-        // Smooth portal handoff fade at the very end (p2: 0.90 -> 0.995) as we fly through the Glass Gateway so #about has zero seam!
-        const sceneFade =
-          smoothstep(0.0, 0.045, p2) * (1 - smoothstep(0.905, 0.995, p2));
-        const gatewayActivate = easeInOutCubic(smoothstep(0.58, 0.78, p2));
-        const veilRipple = Math.max(0, Math.min(1, (p2 - 0.72) / 0.18));
+        // Stays 0.0 deep inside dark storm (p2 < 0.33), sweeps 0 -> 1 across breakthrough (0.33 -> 0.53), holds 1.0 in golden sky!
+        const altitude = s.reducedMotion ? 1 : smoothstep(-1.8, 2.2, stage2SparkVec.y);
+        s.stage2Altitude = altitude;
+        stage2SkyMesh.visible = true;
+        stage2SkyMesh.renderOrder = -100;
+        const cloudExit = s.reducedMotion ? 1 : 1 - smoothstep(0.87, 0.96, p2);
+        const gatePassFade = s.reducedMotion ? 1 : 1 - smoothstep(0.97, 0.998, p2);
+        const convertSkyMix = s.reducedMotion
+          ? 0
+          : easeInOutCubic(smoothstep(0.87, 0.985, p2));
+        const s2EnterFade = s.reducedMotion ? 1 : smoothstep(0.0, 0.022, p2);
+        const cloudEnterFade = cloudExit * (0.62 + 0.38 * s2EnterFade);
+        const entryBurst = s.reducedMotion
+          ? 0
+          : 0.09 * smoothstep(0.0, 0.025, p2) * (1 - smoothstep(0.025, 0.1, p2));
+        const stormIntensity = 1 - smoothstep(0.24, 0.56, altitude);
+
+        // Localized internal thunderhead lightning cycling across distinct cloud clusters
+        const cycleA = (elapsedSec * 0.48) % 1;
+        const strikeA =
+          Math.exp(-Math.pow((cycleA - 0.18) / 0.024, 2)) +
+          0.68 * Math.exp(-Math.pow((cycleA - 0.25) / 0.036, 2));
+        const cycleB = (elapsedSec * 0.31 + 0.52) % 1;
+        const strikeB = Math.exp(-Math.pow((cycleB - 0.68) / 0.028, 2));
+        const flash = s.reducedMotion
+          ? 0
+          : Math.min(1, (strikeA * 0.85 + strikeB * 0.55) * stormIntensity);
+
+        const clusterIdx = Math.floor(elapsedSec * 0.48) % 3;
+        if (clusterIdx === 0) {
+          stage2FlashPos.set(-4.2, -1.6, -15.5);
+        } else if (clusterIdx === 1) {
+          stage2FlashPos.set(4.5, -0.9, -18.2);
+        } else {
+          stage2FlashPos.set(0.4, -0.8, -22.5);
+        }
+
+        // Gateway stays hidden behind the thick dark storm clouds until we break out above them, then parts open as we fly through!
+        const gatewayReveal =
+          gatePassFade * (s.reducedMotion ? 1 : smoothstep(0.32, 0.62, altitude));
+        const gatewayActivate = s.reducedMotion
+          ? 1
+          : easeInOutCubic(smoothstep(0.56, 0.78, p2));
+        const veilRipple = s.reducedMotion
+          ? 0
+          : Math.max(0, Math.min(1, (p2 - 0.72) / 0.18));
+        const passOpen = s.reducedMotion ? 0 : smoothstep(0.86, 0.96, p2);
 
         stage2SkyMat.uniforms.uTime.value = elapsedSec;
         stage2SkyMat.uniforms.uAltitude.value = altitude;
-        stage2SkyMat.uniforms.uSceneFade.value = sceneFade;
+        stage2SkyMat.uniforms.uSceneFade.value = 1.0;
+        stage2SkyMat.uniforms.uFlash.value = flash;
+        stage2SkyMat.uniforms.uEntryBurst.value = entryBurst;
+        stage2SkyMat.uniforms.uConvertMix.value = convertSkyMix;
+        stage2SkyMat.uniforms.uConvertLock.value = 0;
 
         for (let l = 0; l < cloudStrataMats.length; l += 1) {
           const cm = cloudStrataMats[l];
           cm.uniforms.uTime.value = elapsedSec;
           cm.uniforms.uAltitude.value = altitude;
-          cm.uniforms.uSceneFade.value = sceneFade;
+          cm.uniforms.uSceneFade.value = cloudEnterFade;
+          cm.uniforms.uFlash.value = flash;
           (cm.uniforms.uSignalPos.value as THREE.Vector3).copy(stage2SparkVec);
         }
 
         for (let i = 0; i < cloudPuffs.length; i += 1) {
           const cp = cloudPuffs[i];
           cp.mat.uniforms.uTime.value = elapsedSec;
-          cp.mat.uniforms.uSceneFade.value = sceneFade;
+          cp.mat.uniforms.uAltitude.value = altitude;
+          cp.mat.uniforms.uSceneFade.value = cloudEnterFade;
+          cp.mat.uniforms.uFlash.value = flash;
+          (cp.mat.uniforms.uFlashPos.value as THREE.Vector3).copy(stage2FlashPos);
           (cp.mat.uniforms.uSignalPos.value as THREE.Vector3).copy(stage2SparkVec);
           if (!s.reducedMotion) {
             cp.mesh.position.x = cp.baseX + Math.sin(elapsedSec * 0.25 + i) * 0.28;
@@ -2592,12 +3644,14 @@ export function ObsidianRock3D({
           }
         }
 
-        stage2DustGold.mat.opacity = 0.54 * smoothstep(0.32, 0.65, altitude) * sceneFade;
-        stage2DustCyan.mat.opacity = 0.42 * smoothstep(0.28, 0.6, altitude) * sceneFade;
+        stage2DustGold.mat.opacity = 0.54 * smoothstep(0.32, 0.65, altitude) * cloudExit;
+        stage2DustCyan.mat.opacity = 0.42 * smoothstep(0.28, 0.6, altitude) * cloudExit;
 
-        // Floating Glowing Glass Gateway gently aligns from sculptural 3/4 angle to square-on as our signal enters!
-        const alignT = easeInOutCubic(smoothstep(0.5, 0.84, p2));
+        // Floating Glowing Glass Gateway fixed above the golden cloud ocean, aligning square-on as we approach
+        const alignT = s.reducedMotion ? 1 : easeInOutCubic(smoothstep(0.5, 0.84, p2));
         const floatBob = s.reducedMotion ? 0 : Math.sin(elapsedSec * 0.85) * 0.08 * (1 - alignT * 0.5);
+        gatewayGroup.visible = gatewayReveal > 0.006;
+        gatewayGroup.scale.setScalar(isMobile ? 0.48 : 1.0);
         gatewayGroup.position.set(
           gatewayCenterPos.x,
           gatewayCenterPos.y + floatBob,
@@ -2611,21 +3665,23 @@ export function ObsidianRock3D({
 
         gatewayFrameMat.uniforms.uActivate.value = gatewayActivate;
         gatewayFrameMat.uniforms.uTime.value = elapsedSec;
-        gatewayFrameMat.uniforms.uSceneFade.value = sceneFade;
-        gatewayInnerTrimMat.opacity = (0.42 + 0.55 * gatewayActivate) * sceneFade;
+        gatewayFrameMat.uniforms.uSceneFade.value = gatewayReveal;
+        gatewayInnerTrimMat.opacity = (0.28 + 0.34 * gatewayActivate) * gatewayReveal;
 
         gatewayVeilMat.uniforms.uTime.value = elapsedSec;
         gatewayVeilMat.uniforms.uActivate.value = gatewayActivate;
         gatewayVeilMat.uniforms.uRipple.value = veilRipple;
-        gatewayVeilMat.uniforms.uSceneFade.value = sceneFade;
+        gatewayVeilMat.uniforms.uPassOpen.value = passOpen;
+        gatewayVeilMat.uniforms.uSceneFade.value = gatewayReveal;
 
         sunbeamMat.uniforms.uAltitude.value = altitude;
-        sunbeamMat.uniforms.uSceneFade.value = sceneFade;
+        sunbeamMat.uniforms.uSceneFade.value = gatewayReveal;
 
-        // Signal spark & plasma ribbon warming from storm-cyan into molten stratosphere gold!
+        // Hero signal spark & plasma ribbon visible continuously through the parting Glass Gateway!
         stage2SparkGroup.position.copy(stage2SparkVec);
-        const s2DotAlpha =
-          smoothstep(0.01, 0.05, p2) * (1 - smoothstep(0.92, 0.985, p2));
+        const s2DotAlpha = s.reducedMotion
+          ? 1
+          : s2EnterFade * (1 - smoothstep(0.95, 0.996, p2));
         stage2SparkGroup.visible = s2DotAlpha > 0.005;
         stage2CoreMat.color.setRGB(
           0.32 + altitude * 1.02,
@@ -2640,14 +3696,203 @@ export function ObsidianRock3D({
         stage2RibbonMat.uniforms.uTip.value = stage2RunT;
         stage2RibbonMat.uniforms.uWarmth.value = altitude * 0.92;
         stage2RibbonMat.uniforms.uTime.value = elapsedSec;
-        stage2RibbonMesh.visible = stage2RunT > 0.004 && sceneFade > 0.02;
+        stage2RibbonMat.uniforms.uFade.value = s2EnterFade * cloudExit;
+        stage2RibbonMesh.visible =
+          stage2RunT > 0.004 && s2EnterFade * cloudExit > 0.02;
       }
 
-      const isMobile = (container ? container.clientWidth : 1000) < 640;
+      // Stage 03 Convert (visible peeking through the open Glass Gateway during p2 >= 0.84, then full scene for inStage3!)
+      if (stage3WorldGroup.visible) {
+        const s3PreEnter = inStage3 ? 1 : smoothstep(0.85, 0.96, p2);
+        const s3ExitFade = inStage3 ? 1 - smoothstep(0.93, 0.996, p3) : 1;
+        const s3Vis = s3PreEnter * s3ExitFade;
+        const effP3 = inStage3 ? p3 : 0;
+
+        const resolveT = easeInOutCubic(smoothstep(0.38, 0.55, effP3));
+        const alignT = easeInOutCubic(smoothstep(0.48, 0.68, effP3));
+        const lockFlash = easeInOutCubic(smoothstep(0.56, 0.72, effP3));
+        const slotSettle = easeInOutCubic(smoothstep(0.52, 0.7, effP3));
+        const lockRipple = Math.max(0, Math.min(1, (effP3 - 0.6) / 0.2));
+        const s3PassOpen = smoothstep(0.86, 0.96, effP3);
+
+        if (inStage3) {
+          stage2SkyMesh.visible = true;
+          stage2SkyMesh.renderOrder = -100;
+          stage2SkyMat.uniforms.uTime.value = elapsedSec;
+          stage2SkyMat.uniforms.uAltitude.value = 1;
+          stage2SkyMat.uniforms.uConvertMix.value = 1;
+          stage2SkyMat.uniforms.uConvertLock.value = lockFlash;
+          stage2SkyMat.uniforms.uSceneFade.value = s3ExitFade;
+          s.stage2Altitude = 1;
+        }
+
+        convertFloorMat.uniforms.uSceneFade.value = s3Vis;
+        convertFloorMat.uniforms.uLock.value = lockFlash;
+        stage3DustMat.opacity = 0.48 * s3Vis;
+
+        // Dual 3D streams (Us + Buyer) advance progressively with the dialogue, hold at Hesitation Prism, then fuse into the aligned crystal ring
+        const preApproach = inStage3 ? 1 : smoothstep(0.85, 1.0, p2);
+        const approachPart =
+          0.28 * preApproach + 0.52 * easeInOutCubic(smoothstep(0.0, 0.26, effP3));
+        const fusePart = 0.2 * easeInOutCubic(smoothstep(0.48, 0.62, effP3));
+        const streamTip = Math.min(1, approachPart + fusePart);
+        const s3Draw = Math.floor(streamTip * s3StreamSegs);
+
+        usRibbonGeo.setDrawRange(0, s3Draw * 20 * 6);
+        usRibbonMat.uniforms.uTip.value = streamTip;
+        usRibbonMat.uniforms.uWarmth.value = 1.0;
+        usRibbonMat.uniforms.uTime.value = elapsedSec;
+        usRibbonMat.uniforms.uFade.value = s3Vis;
+        usRibbonMesh.visible = streamTip > 0.005 && s3Vis > 0.006;
+
+        buyerRibbonGeo.setDrawRange(0, s3Draw * 20 * 6);
+        buyerRibbonMat.uniforms.uTip.value = streamTip;
+        buyerRibbonMat.uniforms.uWarmth.value = alignT * 0.92;
+        buyerRibbonMat.uniforms.uTime.value = elapsedSec;
+        buyerRibbonMat.uniforms.uFade.value = s3Vis;
+        buyerRibbonMesh.visible = streamTip > 0.005 && s3Vis > 0.006;
+
+        usCurve.getPointAt(streamTip, s3UsSparkVec);
+        buyerCurve.getPointAt(streamTip, s3BuyerSparkVec);
+        usSparkGroup.position.copy(s3UsSparkVec);
+        buyerSparkGroup.position.copy(s3BuyerSparkVec);
+        const sparkSoloFade = s3Vis * (1 - smoothstep(0.57, 0.63, effP3));
+        usSparkGroup.visible = sparkSoloFade > 0.006;
+        buyerSparkGroup.visible = sparkSoloFade > 0.006;
+        usCoreMat.opacity = sparkSoloFade;
+        usHaloMat.opacity = sparkSoloFade * 0.68;
+        buyerCoreMat.opacity = sparkSoloFade;
+        buyerHaloMat.opacity = sparkSoloFade * 0.64;
+
+        // 3 volumetric arcing 3D exchange pulses back and forth + travelling glowing 3D message capsules
+        const pulseWindows = [
+          {
+            u: smoothstep(0.05, 0.19, effP3) * 1.18,
+            f: s3Vis * smoothstep(0.04, 0.07, effP3) * (1 - smoothstep(0.36, 0.45, effP3)),
+          },
+          {
+            u: smoothstep(0.16, 0.3, effP3) * 1.18,
+            f: s3Vis * smoothstep(0.15, 0.18, effP3) * (1 - smoothstep(0.39, 0.47, effP3)),
+          },
+          {
+            u: smoothstep(0.28, 0.41, effP3) * 1.16,
+            f: s3Vis * smoothstep(0.27, 0.3, effP3) * (1 - smoothstep(0.41, 0.49, effP3)),
+          },
+        ];
+        for (let a = 0; a < exchangeArcs.length; a += 1) {
+          const arc = exchangeArcs[a];
+          const win = pulseWindows[a];
+          arc.mat.uniforms.uPulse.value = win.u;
+          arc.mat.uniforms.uFade.value = win.f;
+          arc.mesh.visible = win.f > 0.005;
+
+          const clampedU = Math.max(0.01, Math.min(0.99, win.u));
+          const orbVisible = win.f > 0.008 && win.u >= 0.01 && win.u <= 0.99;
+          arc.orbGroup.visible = orbVisible;
+          if (orbVisible) {
+            arc.curve.getPointAt(clampedU, s3OrbPosVec);
+            arc.curve.getPointAt(Math.min(1, clampedU + 0.02), s3OrbLookVec);
+            arc.orbGroup.position.copy(s3OrbPosVec);
+            arc.orbGroup.lookAt(s3OrbLookVec);
+            const orbEdge =
+              smoothstep(0.01, 0.07, win.u) * (1 - smoothstep(0.93, 0.99, win.u));
+            const orbAlpha = win.f * orbEdge;
+            arc.orbCoreMat.opacity = orbAlpha;
+            arc.orbHaloMat.opacity = orbAlpha * 0.78;
+          }
+        }
+
+        // Center 3D sculpture: dual-faceted Hesitation Prism fractures & melts into warm motes as counter-tilted crystal timepiece rings click aligned
+        stage3LockGroup.scale.setScalar(isMobile ? 0.44 : 1.0);
+        hesitationPrismGroup.visible = resolveT < 0.99;
+        hesitationPrismMat.uniforms.uResolve.value = resolveT;
+        hesitationPrismMat.uniforms.uSceneFade.value = s3Vis;
+        hesitationPrismGroup.rotation.set(
+          0.36,
+          -0.48 + (s.reducedMotion ? 0 : Math.sin(elapsedSec * 0.9) * 0.09),
+          0.28,
+        );
+        const pScale = 1 + 0.3 * resolveT;
+        hesitationPrismGroup.scale.set(0.88 * pScale, 1.18 * pScale, 0.56 * pScale);
+        if (!s.reducedMotion) {
+          hesitationPrismInner.rotation.y = 0.78 - elapsedSec * 0.16;
+        }
+
+        resolveMotesMat.opacity = Math.sin(resolveT * Math.PI) * 0.85 * s3Vis;
+        resolveMotesPoints.scale.setScalar(0.55 + 1.55 * resolveT);
+        resolveMotesPoints.rotation.y = resolveT * 0.92;
+
+        const ringFade = s3Vis * (1 - smoothstep(0.95, 0.995, effP3));
+        outerLockGroup.rotation.set(
+          0.66 * (1 - alignT),
+          -0.52 * (1 - alignT),
+          0.26 * (1 - alignT),
+        );
+        innerLockGroup.rotation.set(
+          -0.58 * (1 - alignT),
+          0.62 * (1 - alignT),
+          -0.32 * (1 - alignT),
+        );
+        outerLockMat.uniforms.uActivate.value = lockFlash;
+        outerLockMat.uniforms.uTime.value = elapsedSec;
+        outerLockMat.uniforms.uSceneFade.value = ringFade;
+        innerLockMat.uniforms.uActivate.value = lockFlash;
+        innerLockMat.uniforms.uTime.value = elapsedSec;
+        innerLockMat.uniforms.uSceneFade.value = ringFade;
+        innerGoldTrimMat.opacity = (0.3 + 0.44 * lockFlash) * ringFade;
+        normalTickMat.opacity = (0.28 + 0.36 * lockFlash) * ringFade;
+        bookedTickMat.opacity = (0.42 + 0.58 * lockFlash) * ringFade;
+
+        bookedSlotGroup.rotation.z = (1 - slotSettle) * -0.82;
+        bookedSlotGroup.position.z = (1 - slotSettle) * 0.14;
+        bookedArcMat.opacity =
+          smoothstep(0.5, 0.62, effP3) * (0.45 + 0.55 * lockFlash) * ringFade;
+        bookedSectorMat.opacity =
+          smoothstep(0.54, 0.68, effP3) * 0.25 * lockFlash * ringFade;
+
+        lockVeilMat.uniforms.uTime.value = elapsedSec;
+        lockVeilMat.uniforms.uActivate.value = lockFlash;
+        lockVeilMat.uniforms.uRipple.value = lockRipple;
+        lockVeilMat.uniforms.uPassOpen.value = s3PassOpen;
+        lockVeilMat.uniforms.uSceneFade.value = ringFade;
+
+        const jewelOp =
+          smoothstep(0.56, 0.63, effP3) *
+          (1 - smoothstep(0.88, 0.94, effP3)) *
+          s3Vis;
+        lockJewelGroup.visible = jewelOp > 0.005;
+        lockJewelMat.opacity = jewelOp;
+        lockJewelHaloMat.opacity = jewelOp * 0.65;
+        lockJewelGroup.scale.setScalar(0.85 + 0.25 * lockFlash);
+
+        // Beat 4 fused golden-white beam shooting forward along -Z toward Stage 04
+        const fusedTip = easeInOutCubic(smoothstep(0.62, 0.97, effP3));
+        const fusedDraw = Math.floor(fusedTip * fusedSegs);
+        const fusedFade = smoothstep(0.6, 0.66, effP3) * s3ExitFade;
+        fusedBeamGeo.setDrawRange(0, fusedDraw * 20 * 6);
+        fusedBeamMat.uniforms.uTip.value = fusedTip;
+        fusedBeamMat.uniforms.uTime.value = elapsedSec;
+        fusedBeamMat.uniforms.uFade.value = fusedFade;
+        fusedBeamMesh.visible = fusedTip > 0.005 && fusedFade > 0.006;
+
+        fusedCurve.getPointAt(fusedTip, s3FusedSparkVec);
+        fusedSparkGroup.position.copy(s3FusedSparkVec);
+        fusedSparkGroup.visible = fusedFade > 0.006;
+        fusedCoreMat.opacity = fusedFade;
+        fusedHaloMat.opacity = fusedFade * 0.62;
+      }
+
+      if (!inUniverse && !inStage2 && !inStage3) {
+        stage2SkyMesh.visible = false;
+        s.stage2Altitude = 0;
+      }
+
       const targetBank = sampleOrbitAndBreachCamera(
         p1,
         p2,
+        p3,
         inStage2,
+        inStage3,
         runT,
         stage2RunT,
         isMobile,
@@ -2655,11 +3900,14 @@ export function ObsidianRock3D({
         lookTargetVec,
       );
 
-      // Calm handheld drift during Target orbital callouts & Stage 02 Attention Core hero lock!
+      // Calm handheld drift during Target orbital callouts, Stage 02 Gateway lock, & Stage 03 ring alignment lock!
       const s1Calm =
         smoothstep(0.56, 0.59, p1) * (1 - smoothstep(0.81, 0.84, p1));
       const s2Calm = inStage2 ? smoothstep(0.7, 0.76, p2) : 0;
-      const closeCalm = 1 - Math.max(s1Calm, s2Calm) * 0.85;
+      const s3Calm = inStage3
+        ? smoothstep(0.56, 0.64, p3) * (1 - smoothstep(0.85, 0.89, p3))
+        : 0;
+      const closeCalm = 1 - Math.max(s1Calm, s2Calm, s3Calm) * 0.85;
       const driftX = s.reducedMotion
         ? 0
         : (Math.sin(elapsedSec * 0.55) * 0.045 + Math.cos(elapsedSec * 1.13) * 0.015) *
@@ -2696,7 +3944,7 @@ export function ObsidianRock3D({
       if (inUniverse) {
         starField.position.copy(camera.position);
         starMat.color.copy(starStage1Color);
-        starMat.opacity = 0.55;
+        starMat.opacity = 0.55 * stage1ExitFade;
         skyDirVec.subVectors(lookSmoothVec, camera.position);
         if (skyDirVec.lengthSq() > 0.0001) {
           skyDirVec.normalize();
@@ -2706,14 +3954,11 @@ export function ObsidianRock3D({
         skyMesh.position.copy(camera.position).addScaledVector(skyDirVec, 160.0);
         skyMesh.lookAt(camera.position);
       } else if (inStage2) {
-        skyDirVec.subVectors(lookSmoothVec, camera.position);
-        if (skyDirVec.lengthSq() > 0.0001) {
-          skyDirVec.normalize();
-        } else {
-          skyDirVec.set(0, 0, -1);
+        for (let i = 0; i < cloudPuffs.length; i += 1) {
+          const cp = cloudPuffs[i];
+          cp.mesh.quaternion.copy(camera.quaternion);
+          cp.mesh.rotateZ(cp.roll);
         }
-        stage2SkyMesh.position.copy(camera.position).addScaledVector(skyDirVec, 155.0);
-        stage2SkyMesh.lookAt(camera.position);
       } else {
         starField.position.set(0, 0, 0);
         starMat.color.copy(starStage1Color);
@@ -2788,6 +4033,8 @@ export function ObsidianRock3D({
       stage2RibbonMat.dispose();
       stage2CoreMat.dispose();
       stage2HaloMat.dispose();
+      stage3Disposables.forEach((g) => g.dispose());
+      stage3Mats.forEach((m) => m.dispose());
       pinpointTex.dispose();
       softMoteTex.dispose();
       envMap.dispose();

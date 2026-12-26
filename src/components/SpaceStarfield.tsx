@@ -13,6 +13,8 @@ export interface RouterInteractionState {
   targetPointerY: number;
   pointerX: number;
   pointerY: number;
+  smoothScrollProgress?: number;
+  stage2Altitude?: number;
 }
 
 interface SpaceStarfieldProps {
