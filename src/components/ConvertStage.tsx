@@ -41,8 +41,8 @@ const CONVERT_CALLOUTS = [
     label: 'Reply Landed',
     side: 'left' as const,
     posClass:
-      'right-[calc(50%+50px)] top-[calc(50%-7svh)] sm:right-[calc(50%+24.2svh)] sm:top-[calc(50%-10.5svh)]',
-    startP: 0.62,
+      'right-[calc(50%+44px)] top-[calc(50%-6.8svh)] sm:right-[calc(50%+24.2svh)] sm:top-[calc(50%-10.5svh)]',
+    startP: 0.60,
     endP: 0.86,
   },
   {
@@ -50,8 +50,8 @@ const CONVERT_CALLOUTS = [
     label: 'Doubt Cleared',
     side: 'right' as const,
     posClass:
-      'left-[calc(50%+56px)] top-[calc(50%-3.2svh)] sm:left-[calc(50%+25.6svh)] sm:top-[calc(50%-5svh)]',
-    startP: 0.65,
+      'left-[calc(50%+52px)] top-[calc(50%-3.2svh)] sm:left-[calc(50%+25.6svh)] sm:top-[calc(50%-5svh)]',
+    startP: 0.63,
     endP: 0.86,
   },
   {
@@ -59,8 +59,8 @@ const CONVERT_CALLOUTS = [
     label: 'Time Confirmed',
     side: 'left' as const,
     posClass:
-      'right-[calc(50%+56px)] top-[calc(50%+3.2svh)] sm:right-[calc(50%+25.6svh)] sm:top-[calc(50%+5svh)]',
-    startP: 0.68,
+      'right-[calc(50%+52px)] top-[calc(50%+3.2svh)] sm:right-[calc(50%+25.6svh)] sm:top-[calc(50%+5svh)]',
+    startP: 0.66,
     endP: 0.86,
   },
   {
@@ -68,8 +68,8 @@ const CONVERT_CALLOUTS = [
     label: 'Meeting Booked',
     side: 'right' as const,
     posClass:
-      'left-[calc(50%+50px)] top-[calc(50%+7svh)] sm:left-[calc(50%+24.2svh)] sm:top-[calc(50%+10.5svh)]',
-    startP: 0.71,
+      'left-[calc(50%+44px)] top-[calc(50%+6.8svh)] sm:left-[calc(50%+24.2svh)] sm:top-[calc(50%+10.5svh)]',
+    startP: 0.69,
     endP: 0.86,
   },
 ] as const;
@@ -157,26 +157,26 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
             progressFillRef.current.style.transform = `scaleX(${p3.toFixed(3)})`;
           }
 
-          // Beat 1 stream labels floating near the converging 3D gold (Us) & champagne-ivory (Buyer) ribbons
+          // Beat 1 & 2 fixed architectural leader-line callouts anchored onto Us (10:30) and Buyer (4:00) orbital stations
           const streamTagOp =
-            smoothstep01(0.03, 0.09, p3) * (1 - smoothstep01(0.38, 0.46, p3));
-          const streamShift = (1 - smoothstep01(0.03, 0.14, p3)) * 8;
+            smoothstep01(0.19, 0.24, p3) * (1 - smoothstep01(0.42, 0.46, p3));
+          const tagShift = (1 - streamTagOp) * 8;
           if (usTagRef.current) {
             usTagRef.current.style.opacity = streamTagOp.toFixed(3);
             usTagRef.current.style.visibility =
               streamTagOp > 0.005 ? 'visible' : 'hidden';
-            usTagRef.current.style.transform = `translate3d(${(-streamShift).toFixed(1)}px, 0, 0)`;
+            usTagRef.current.style.transform = `translate3d(${tagShift.toFixed(1)}px, 0, 0)`;
           }
           if (buyerTagRef.current) {
             buyerTagRef.current.style.opacity = streamTagOp.toFixed(3);
             buyerTagRef.current.style.visibility =
               streamTagOp > 0.005 ? 'visible' : 'hidden';
-            buyerTagRef.current.style.transform = `translate3d(${streamShift.toFixed(1)}px, 0, 0)`;
+            buyerTagRef.current.style.transform = `translate3d(${(-tagShift).toFixed(1)}px, 0, 0)`;
           }
 
-          // Beat 2 muted label beneath the 3D smoked-glass Hesitation Prism
-          const hesIn = smoothstep01(0.2, 0.27, p3);
-          const hesOut = smoothstep01(0.41, 0.48, p3);
+          // Beat 2 muted label centered directly beneath the outer golden timepiece ring while Buyer pauses & hands hesitate
+          const hesIn = smoothstep01(0.22, 0.27, p3);
+          const hesOut = smoothstep01(0.42, 0.46, p3);
           const hesOp = hesIn * (1 - hesOut);
           if (hesitationTagRef.current) {
             hesitationTagRef.current.style.opacity = hesOp.toFixed(3);
@@ -287,28 +287,40 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
         style={{ opacity: 0, visibility: 'hidden' }}
         className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
       >
-        {/* Beat 1: Subtle stream labels tracking the 3D gold (Us) and champagne-ivory (Buyer) streams */}
+        {/* Beat 1 & 2: Fixed architectural leader-line callouts anchored onto Us (10:30) & Buyer (4:00) orbital rim stations */}
         <div
           ref={usTagRef}
           aria-hidden="true"
           style={{ opacity: 0, visibility: 'hidden' }}
-          className="pointer-events-none absolute left-[7%] top-[36svh] inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-amber-200/20 bg-[#09080C]/68 px-2.5 py-1 text-[11px] font-normal text-amber-100/88 shadow-[0_8px_22px_rgba(0,0,0,0.45)] backdrop-blur-md sm:left-[15%]"
+          className="pointer-events-none absolute right-[calc(50%+62px)] top-[calc(50%-7.2svh)] flex items-center sm:right-[calc(50%+23.8svh)] sm:top-[calc(50%-16svh)]"
         >
-          <span className="h-1.5 w-1.5 rounded-full bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.9)]" />
-          <span>{CONVERT_COPY.us}</span>
+          <span className="whitespace-nowrap rounded-full border border-amber-100/22 bg-[#0A080C]/76 px-2.5 py-1 text-[11px] font-normal tracking-[-0.01em] text-[#FFFBEB] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-xs">
+            {CONVERT_COPY.us}
+          </span>
+          <span className="h-px w-4 bg-gradient-to-r from-amber-100/35 to-amber-200/90 sm:w-10" />
+          <span
+            className="h-2 w-2 shrink-0 rounded-full border border-[#030712]/90 bg-[#FEF3C7]"
+            style={{ boxShadow: '0 0 10px rgba(251, 191, 36, 0.92)' }}
+          />
         </div>
 
         <div
           ref={buyerTagRef}
           aria-hidden="true"
           style={{ opacity: 0, visibility: 'hidden' }}
-          className="pointer-events-none absolute right-[7%] top-[51svh] inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-stone-200/20 bg-[#09080C]/68 px-2.5 py-1 text-[11px] font-normal text-stone-100/85 shadow-[0_8px_22px_rgba(0,0,0,0.45)] backdrop-blur-md sm:right-[15%]"
+          className="pointer-events-none absolute left-[calc(50%+62px)] top-[calc(50%+7.2svh)] flex items-center sm:left-[calc(50%+23.8svh)] sm:top-[calc(50%+16svh)]"
         >
-          <span>{CONVERT_COPY.buyer}</span>
-          <span className="h-1.5 w-1.5 rounded-full bg-sky-200 shadow-[0_0_8px_rgba(186,230,253,0.85)]" />
+          <span
+            className="h-2 w-2 shrink-0 rounded-full border border-[#030712]/90 bg-[#F5EFE6]"
+            style={{ boxShadow: '0 0 10px rgba(245, 239, 230, 0.85)' }}
+          />
+          <span className="h-px w-4 bg-gradient-to-l from-amber-100/35 to-stone-200/85 sm:w-10" />
+          <span className="whitespace-nowrap rounded-full border border-amber-100/22 bg-[#0A080C]/76 px-2.5 py-1 text-[11px] font-normal tracking-[-0.01em] text-[#F5EFE6] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-xs">
+            {CONVERT_COPY.buyer}
+          </span>
         </div>
 
-        {/* Beat 2: Quiet frosted label beneath the 3D smoked-glass Hesitation Prism */}
+        {/* Beat 2: Quiet frosted label centered beneath the outer golden timepiece ring */}
         <div
           ref={hesitationTagRef}
           aria-hidden="true"
@@ -317,7 +329,7 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
             visibility: 'hidden',
             transform: 'translate3d(-50%, 0, 0)',
           }}
-          className="pointer-events-none absolute left-1/2 top-[calc(50%+16svh)] inline-flex items-center whitespace-nowrap rounded-full border border-amber-400/22 bg-[#120D0B]/74 px-3 py-1 text-[11px] font-normal text-amber-100/72 shadow-[0_8px_22px_rgba(0,0,0,0.5)] backdrop-blur-md"
+          className="pointer-events-none absolute left-1/2 top-[calc(50%+14.5svh)] inline-flex items-center whitespace-nowrap rounded-full border border-amber-400/22 bg-[#120D0B]/74 px-3 py-1 text-[11px] font-normal text-amber-100/72 shadow-[0_8px_22px_rgba(0,0,0,0.5)] backdrop-blur-md sm:top-[calc(50%+28.5svh)]"
         >
           {CONVERT_COPY.hesitation}
         </div>
@@ -363,9 +375,9 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
               ) : (
                 <>
                   <span
-                    className="h-2 w-2 shrink-0 rounded-full border border-[#030712]/90 bg-[#E0F2FE]"
+                    className="h-2 w-2 shrink-0 rounded-full border border-[#030712]/90 bg-[#F5EFE6]"
                     style={{
-                      boxShadow: '0 0 10px rgba(56, 189, 248, 0.95)',
+                      boxShadow: '0 0 10px rgba(253, 230, 138, 0.85)',
                     }}
                   />
                   <span
@@ -373,7 +385,7 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
                       lineRefs.current[idx] = el;
                     }}
                     style={{ transform: 'scaleX(0.05)' }}
-                    className="h-px w-4 origin-left bg-gradient-to-l from-amber-100/35 to-cyan-200/85 sm:w-12"
+                    className="h-px w-4 origin-left bg-gradient-to-l from-amber-100/35 to-amber-100/85 sm:w-12"
                   />
                   <span
                     ref={(el) => {

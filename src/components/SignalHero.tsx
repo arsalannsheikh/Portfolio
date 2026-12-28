@@ -15,6 +15,8 @@ import { spaceAudio } from '../lib/spaceAudio';
 import { stageMode } from '../lib/stageMode';
 import { ConvertStage } from './ConvertStage';
 import type { ConvertStageHandle } from './ConvertStage';
+import { GrowStage } from './GrowStage';
+import type { GrowStageHandle } from './GrowStage';
 import { SpaceStarfield } from './SpaceStarfield';
 import type { RouterInteractionState } from './SpaceStarfield';
 
@@ -26,9 +28,10 @@ interface SignalHeroProps {
   palette: PaletteId;
 }
 
-// Matches ObsidianRock3D (1920vh total spacer: 1500vh Stages 00-02 + 420vh Stage 03 Convert)
-const STAGE1_SCROLL_SCALE = 1920 / 1320;
-const STAGE2_END_P = 1500 / 1920;
+// Matches ObsidianRock3D (2460vh total spacer: 1500vh Stages 00-02 + 480vh Stage 03 Convert + 480vh Stage 04 Grow)
+const STAGE1_SCROLL_SCALE = 2460 / 1320;
+const STAGE2_END_P = 1500 / 2460;
+const STAGE3_END_P = 1980 / 2460;
 const OPEN_SHARE = 0.303;
 
 const TARGET_STAGE = {
@@ -334,6 +337,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
   const ambientTagRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const ambientTlsRef = useRef<gsap.core.Timeline[]>([]);
   const convertStageRef = useRef<ConvertStageHandle>(null);
+  const growStageRef = useRef<GrowStageHandle>(null);
   const syncScrollOverlaysRef = useRef<(() => void) | null>(null);
   const introSettledRef = useRef(false);
   const ambientStartedRef = useRef(false);
@@ -582,6 +586,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
       interactionRef.current.smoothScrollProgress = 0;
       interactionRef.current.stage2Altitude = 0;
       convertStageRef.current?.reset();
+      growStageRef.current?.reset();
       spaceAudio.setJourneyProgress(0);
       if (openingRuleRef.current) {
         openingRuleRef.current.style.transform = 'scaleX(0.06)';
@@ -659,7 +664,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
         return;
       }
 
-      // Full 3D Stages mode across 1920vh spacer: Opening -> Stage 01 Target -> Stage 02 Reach -> Stage 03 Convert
+      // Full 3D Stages mode across 2460vh spacer: Opening -> Stage 01 Target -> Stage 02 Reach -> Stage 03 Convert -> Stage 04 Grow
       const syncScrollOverlays = () => {
         const p =
           interactionRef.current.smoothScrollProgress ??
@@ -673,14 +678,22 @@ export function SignalHero({ palette }: SignalHeroProps) {
         );
         const p3 = Math.max(
           0,
-          Math.min(1, (p - STAGE2_END_P) / (1 - STAGE2_END_P)),
+          Math.min(1, (p - STAGE2_END_P) / (STAGE3_END_P - STAGE2_END_P)),
         );
-        const inStage3 = p >= STAGE2_END_P;
-        const inStage2 = p * STAGE1_SCROLL_SCALE >= 0.855 && !inStage3;
+        const p4 = Math.max(
+          0,
+          Math.min(1, (p - STAGE3_END_P) / (1 - STAGE3_END_P)),
+        );
+        const inStage4 = p >= STAGE3_END_P;
+        const inStage3 = p >= STAGE2_END_P && !inStage4;
+        const inStage2 = p * STAGE1_SCROLL_SCALE >= 0.855 && !inStage3 && !inStage4;
 
-        const s3Enter =
-          (inStage3 ? 1 : smoothstep01(0.95, 1.0, p2)) *
-          (1 - smoothstep01(0.94, 0.996, p3));
+        const s3Enter = inStage3
+          ? smoothstep01(0.015, 0.095, p3) * (1 - smoothstep01(0.94, 0.996, p3))
+          : 0;
+        const s4Enter = inStage4
+          ? smoothstep01(0.02, 0.10, p4) * (1 - smoothstep01(0.94, 0.996, p4))
+          : 0;
 
         spaceAudio.setJourneyProgress(p);
 
@@ -745,10 +758,12 @@ export function SignalHero({ palette }: SignalHeroProps) {
         }
 
         const stage2In = inStage2 ? Math.max(0, Math.min(1, p2 / 0.02)) : 0;
-        const s2HudOut = inStage3 ? 0 : 1 - smoothstep01(0.89, 0.95, p2);
-        const stageEndOut = 1 - smoothstep01(0.94, 0.996, p3);
+        const s2HudOut = inStage3 || inStage4 ? 0 : 1 - smoothstep01(0.89, 0.95, p2);
+        const stageEndOut = 1 - smoothstep01(0.94, 0.996, p4);
         const darkCurtain =
-          inStage2 || inStage3 ? stageEndOut : smoothstep01(0.816, 0.838, p1);
+          inStage2 || inStage3 || inStage4
+            ? stageEndOut
+            : smoothstep01(0.816, 0.838, p1);
         if (stage2BackdropRef.current) {
           stage2BackdropRef.current.style.opacity = darkCurtain.toFixed(3);
         }
@@ -823,9 +838,10 @@ export function SignalHero({ palette }: SignalHeroProps) {
         });
 
         convertStageRef.current?.update(s3Enter, p3);
+        growStageRef.current?.update(s4Enter, p4);
 
-        // Seam bridge carries Stage 03's exiting forward beam smoothly down into About
-        const rawLine = inStage3 ? smoothstep01(0.93, 1.0, p3) : 0;
+        // Seam bridge carries Stage 04's exiting mark smoothly down into About
+        const rawLine = inStage4 ? smoothstep01(0.92, 1.0, p4) : 0;
         const lineP = rawLine * rawLine * (3 - 2 * rawLine);
         for (const pEl of [arcEl, mobArcEl]) {
           if (!pEl) continue;
@@ -946,7 +962,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
         >
           <Suspense fallback={null}>
             <LazyObsidianRock3D
-              key="obsidian-stage3-3d-v2"
+              key="obsidian-stage4-3d-v1"
               palette={palette}
               interactionRef={interactionRef}
               onReady={handleSceneReady}
@@ -1306,6 +1322,11 @@ export function SignalHero({ palette }: SignalHeroProps) {
           <ConvertStage ref={convertStageRef} />
         ) : null}
 
+        {/* Stage 04 Grow — compounding loops, joining feeder nodes, and steady glowing mark */}
+        {!reducedMotion && stagesEnabled ? (
+          <GrowStage ref={growStageRef} />
+        ) : null}
+
         {/* Bottom seam bridge connecting thin falling tail seamlessly into About (M532,0 desktop / M122,0 mobile) */}
         <svg
           aria-hidden="true"
@@ -1361,9 +1382,12 @@ export function SignalHero({ palette }: SignalHeroProps) {
       {/* Reduced-motion static Stage 03 Convert with simple fade reveal */}
       {reducedMotion && stagesEnabled ? <ConvertStage reducedMotion /> : null}
 
-      {/* Tall 1920vh invisible scroll spacer when Stages are ON (1500vh Stages 00-02 + 420vh Stage 03 Convert) */}
+      {/* Reduced-motion static Stage 04 Grow with simple fade reveal */}
+      {reducedMotion && stagesEnabled ? <GrowStage reducedMotion /> : null}
+
+      {/* Tall 2460vh invisible scroll spacer when Stages are ON (1500vh Stages 00-02 + 480vh Stage 03 Convert + 480vh Stage 04 Grow) */}
       {!reducedMotion && stagesEnabled ? (
-        <div aria-hidden="true" className="pointer-events-none h-[1920vh] w-full" />
+        <div aria-hidden="true" className="pointer-events-none h-[2460vh] w-full" />
       ) : null}
     </div>
   );
