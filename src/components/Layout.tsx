@@ -170,23 +170,25 @@ export function Layout({ children }: LayoutProps) {
             </button>
           </nav>
 
-          {/* Upper-Right: 3D Stages / Direct-to-About Toggle */}
-          <div className="pointer-events-auto flex shrink-0 items-center">
+          {/* Upper-Right: Scroll Animation toggle (off by default) */}
+          <div className="pointer-events-auto relative flex shrink-0 items-center">
             <button
               type="button"
               onClick={() => stageMode.toggle()}
               aria-pressed={stagesEnabled}
               aria-label={
                 stagesEnabled
-                  ? 'Skip 3D scroll stages and go straight from Obsidian Core to About'
-                  : 'Enable 3D scroll stages'
+                  ? 'Turn scroll animation off and go straight from the core to About'
+                  : 'Turn on scroll animation to see the animated journey as you scroll'
               }
               title={
                 stagesEnabled
-                  ? 'Turn stages off — scroll straight to About after Obsidian Core'
-                  : 'Turn 3D scroll stages back on'
+                  ? 'Scroll animation on — click to turn off'
+                  : 'Turn on to scroll through the animated journey'
               }
-              className="glass-surface group relative inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-2.5 transition-all duration-300 hover:border-hairline-strong focus-visible:outline-2 sm:px-3.5"
+              className={`glass-surface group relative inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-2.5 transition-all duration-300 hover:border-hairline-strong focus-visible:outline-2 sm:px-3.5 ${
+                stagesEnabled ? '' : 'scroll-animation-attention'
+              }`}
             >
               {/* Miniature gliding orbital capsule track */}
               <span
@@ -209,7 +211,7 @@ export function Layout({ children }: LayoutProps) {
               </span>
 
               <span className="hidden font-mono text-[11px] tracking-[0.04em] text-ink-muted transition-colors group-hover:text-ink sm:inline">
-                Stages{' '}
+                Scroll Animation{' '}
                 <span className={stagesEnabled ? 'text-signal' : 'text-ink-faint'}>
                   {stagesEnabled ? 'on' : 'off'}
                 </span>
@@ -219,9 +221,21 @@ export function Layout({ children }: LayoutProps) {
                   stagesEnabled ? 'text-signal' : 'text-ink-faint'
                 }`}
               >
-                3D
+                Animate
               </span>
             </button>
+
+            {/* Hint so first-time visitors notice the opt-in scroll animation */}
+            {!stagesEnabled ? (
+              <div
+                aria-hidden="true"
+                className="scroll-animation-hint pointer-events-none absolute right-0 top-full z-10 mt-2 w-44 rounded-2xl px-3 py-2 text-right"
+              >
+                <p className="text-[11px] leading-snug text-ink">
+                  Turn this on, then scroll to watch the animation
+                </p>
+              </div>
+            ) : null}
           </div>
         </div>
 

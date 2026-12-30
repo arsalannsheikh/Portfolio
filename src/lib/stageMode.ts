@@ -2,7 +2,8 @@ import { ScrollTrigger } from './gsap';
 
 type Listener = (stagesEnabled: boolean) => void;
 
-let enabled = true;
+// Scroll animation stages are OFF by default; visitors opt in via the header toggle.
+let enabled = false;
 const listeners = new Set<Listener>();
 
 export const stageMode = {

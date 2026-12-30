@@ -222,6 +222,49 @@
   color: transparent;
 }
 
+/* Scroll Animation toggle: gentle pulse + hint bubble while it is off,
+   so visitors notice they can opt in to the animated scroll journey. */
+@keyframes scrollAnimationPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--core-bloom);
+  }
+  50% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+.scroll-animation-attention {
+  animation: scrollAnimationPulse 2.2s ease-out infinite;
+  border-color: var(--border-hairline-strong, rgba(148, 163, 184, 0.35));
+}
+
+@keyframes scrollAnimationHintBob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.92;
+  }
+  50% {
+    transform: translate3d(0, 3px, 0);
+    opacity: 1;
+  }
+}
+
+.scroll-animation-hint {
+  background: rgba(10, 10, 18, 0.82);
+  border: 1px solid var(--border-hairline, rgba(148, 163, 184, 0.25));
+  backdrop-filter: blur(10px);
+  animation: scrollAnimationHintBob 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-animation-attention,
+  .scroll-animation-hint {
+    animation: none;
+  }
+}
+
 @keyframes marqueeRtl {
   from {
     transform: translate3d(0, 0, 0);
