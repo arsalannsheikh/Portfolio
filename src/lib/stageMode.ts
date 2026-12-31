@@ -8,6 +8,39 @@ let enabled = false;
 const listeners = new Set<Listener>();
 
 
+
+// Scene-change transition: content blurs and dims slightly (never a black
+// screen), the jump happens underneath, then it sharpens into the new scene.
+let transitionBusy = false;
+function transitionJump(jump: () => void, after?: () => void): void {
+  if (transitionBusy) {
+    jump();
+    after?.();
+    return;
+  }
+  transitionBusy = true;
+  const veil = document.createElement('div');
+  veil.style.cssText =
+    'position:fixed;inset:0;z-index:9998;pointer-events:none;opacity:0;' +
+    'background:rgba(5,7,13,0.45);backdrop-filter:blur(14px) saturate(1.2);' +
+    '-webkit-backdrop-filter:blur(14px) saturate(1.2);transition:opacity 320ms ease';
+  document.body.appendChild(veil);
+  requestAnimationFrame(() => {
+    veil.style.opacity = '1';
+    window.setTimeout(() => {
+      jump();
+      window.setTimeout(() => {
+        veil.style.opacity = '0';
+        window.setTimeout(() => {
+          veil.remove();
+          transitionBusy = false;
+          after?.();
+        }, 340);
+      }, 60);
+    }, 330);
+  });
+}
+
 export const stageMode = {
   isEnabled(): boolean {
     return enabled;
@@ -36,6 +69,27 @@ export const stageMode = {
     const wasPastJourney = prevScrollY >= prevAboutTop - vh * 0.5;
     const offsetFromAbout = prevScrollY - prevAboutTop;
 
+    const skippingJourney = enabled && prevScrollY > vh * 0.5 && !wasPastJourney;
+    if (skippingJourney) {
+      transitionJump(() => {
+        enabled = false;
+        listeners.forEach((fn) => fn(enabled));
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const aboutNow = document.getElementById('about');
+            if (aboutNow) {
+              const target =
+                aboutNow.getBoundingClientRect().top + window.scrollY + 36;
+              window.scrollTo({ top: target, behavior: 'instant' });
+            }
+            ScrollTrigger.refresh();
+            ScrollTrigger.update();
+          });
+        });
+      });
+      return;
+    }
+
     enabled = !enabled;
     listeners.forEach((fn) => fn(enabled));
 
@@ -55,20 +109,7 @@ export const stageMode = {
             behavior: 'instant',
           });
         } else if (!enabled && prevScrollY > vh * 0.5) {
-          // Turning off mid-journey = skip the film. Spacer has collapsed,
-          // so About sits one screen below the hero: reset to top, then
-          // glide the short distance. No ScrollTrigger.refresh() here — it
-          // restores the old scroll position and cancels the glide.
-          window.scrollTo({ top: 0, behavior: 'instant' });
-          const aboutNow = document.getElementById('about');
-          if (aboutNow) {
-            // +36 partly cancels About's scroll-mt-24, which otherwise leaves a
-            // gap with the hero seam line showing above the heading.
-            const target =
-              aboutNow.getBoundingClientRect().top + window.scrollY + 36;
-            window.scrollTo({ top: target, behavior: 'smooth' });
-          }
-          return;
+          window.scrollTo({ top: nextAboutTop + 36, behavior: 'instant' });
         } else {
           window.scrollTo({ top: 0, behavior: 'instant' });
         }
@@ -206,6 +247,13 @@ export const journeyPlayer = {
     } else if (window.scrollY > window.innerHeight * 0.5 && window.scrollY < journeyTargetY() - 4) {
       // Already inside the journey: continue from here, don't restart.
       begin();
+    } else if (window.scrollY > window.innerHeight * 0.5) {
+      // Deep in the page (e.g. Work): blur-dissolve back to the core,
+      // then play. No fast-backward shot through the whole page.
+      transitionJump(
+        () => window.scrollTo({ top: 0, behavior: 'instant' }),
+        () => begin(),
+      );
     } else {
       window.scrollTo({ top: 0, behavior: 'instant' });
       window.setTimeout(begin, 120);
