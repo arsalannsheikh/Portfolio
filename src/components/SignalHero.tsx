@@ -1053,7 +1053,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
           ))}
         </div>
 
-        {/* Stage 02 Reach — escape-velocity gravity well replacing floating noise tags */}
+        {/* Stage 02 Reach — convective buoyancy & overshooting top replacing floating noise tags */}
         {!reducedMotion && stagesEnabled ? (
           <ReachEscapeField
             ref={reachEscapeRef}

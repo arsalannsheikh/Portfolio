@@ -18,27 +18,21 @@ interface ReachEscapeFieldProps {
   reducedMotion?: boolean;
 }
 
-interface NoiseParticle {
+interface ConvectiveParcel {
   x: number;
   y: number;
   vx: number;
   vy: number;
-  size: number;
-  baseAlpha: number;
-  tint: [number, number, number];
+  buoyancy: number;
+  drag: number;
+  shearDir: number;
+  depth: number;
+  cooled: number;
+  seed: number;
   trailX: Float32Array;
   trailY: Float32Array;
   trailHead: number;
   trailCount: number;
-}
-
-interface SignalSample {
-  x: number;
-  y: number;
-  r: number;
-  v: number;
-  vEsc: number;
-  ratio: number;
 }
 
 const REACH_COPY = {
@@ -51,615 +45,656 @@ const REACH_COPY = {
     'radial-gradient(ellipse 68% 50% at 50% 48%, rgba(16, 24, 48, 0.14), rgba(8, 12, 26, 0.06) 52%, transparent 74%)',
 } as const;
 
-// Dimensionless Newtonian gravitational parameter for the central noise mass.
-const GM = 1.0;
-const SOFTENING_SQ = 0.0004;
-const WELL_TILT_Y = 0.56;
-const RING_RADII = [0.22, 0.36, 0.52, 0.71, 0.94, 1.2];
-const MERIDIAN_COUNT = 8;
-const SIGNAL_STEPS = 305;
-const SIGNAL_DT = 0.01;
-const NOISE_TRAIL_LEN = 5;
-const DESKTOP_PARTICLE_COUNT = 56;
-const MOBILE_PARTICLE_COUNT = 26;
+const DESKTOP_PARCEL_COUNT = 48;
+const MOBILE_PARCEL_COUNT = 22;
+const TRAIL_LEN = 12;
+const WARMUP_STEPS = 120;
+const GRAVITY_COOL_ACCEL = 0.24;
+const ACTIVE_P2_CUTOFF = 0.48;
+
+function clamp01(x: number): number {
+  return Math.max(0, Math.min(1, x));
+}
 
 function smoothstep01(e0: number, e1: number, x: number): number {
-  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  const t = clamp01((x - e0) / (e1 - e0));
   return t * t * (3 - 2 * t);
 }
 
-/** Local escape velocity v_esc = sqrt(2 * GM / r) at distance r from the mass. */
-function escapeVelocity(r: number): number {
-  return Math.sqrt((2 * GM) / Math.max(r, 0.04));
-}
-
-/** Deterministic hash in [0, 1) so particle orbits stay balanced across reloads. */
+/** Deterministic hash in [0, 1) so parcel distributions stay balanced across reloads. */
 function seeded01(seed: number): number {
   const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
   return s - Math.floor(s);
 }
 
-/** Single Velocity Verlet gravity step for a bound orbiting noise particle. */
-function stepNoiseParticle(p: NoiseParticle, dt: number): void {
-  const r2 = p.x * p.x + p.y * p.y + SOFTENING_SQ;
-  const r = Math.sqrt(r2);
-  const invR3 = 1 / (r2 * r);
-  const ax = -GM * p.x * invR3;
-  const ay = -GM * p.y * invR3;
+/**
+ * Computes the capping inversion ceiling parameters coupled reversibly to
+ * Stage 02 scroll progress (p2) and shader breakthrough altitude.
+ */
+function computeCeilingState(p2: number, altitude: number) {
+  const breach = Math.max(
+    smoothstep01(0.24, 0.44, p2),
+    smoothstep01(0.18, 0.68, altitude),
+  );
+  // Descends smoothly from 0.23 at p2=0 -> ~0.35 approaching cap -> 0.88 as breach completes
+  const approachDrop = smoothstep01(0.0, 0.26, p2) * 0.12;
+  const capNorm = 0.23 + approachDrop + breach * 0.53;
+  // Overshooting dome lifts upward at center as the focused signal punches the inversion
+  const domeLift =
+    smoothstep01(0.08, 0.24, p2) * (1 - smoothstep01(0.32, 0.48, p2)) * 0.065;
+  // Center parting opens the mist softly outward into flanking vapor wisps
+  const partAmount = smoothstep01(0.3, 0.85, breach);
 
-  const vxHalf = p.vx + 0.5 * ax * dt;
-  const vyHalf = p.vy + 0.5 * ay * dt;
-
-  p.x += vxHalf * dt;
-  p.y += vyHalf * dt;
-
-  const r2n = p.x * p.x + p.y * p.y + SOFTENING_SQ;
-  const rn = Math.sqrt(r2n);
-  const invR3n = 1 / (r2n * rn);
-  const axn = -GM * p.x * invR3n;
-  const ayn = -GM * p.y * invR3n;
-
-  p.vx = vxHalf + 0.5 * axn * dt;
-  p.vy = vyHalf + 0.5 * ayn * dt;
-
-  // Enforce bound orbital speed strictly below v_esc = sqrt(2GM / r).
-  const maxBoundSpeed = escapeVelocity(rn) * 0.96;
-  const speed = Math.hypot(p.vx, p.vy);
-  if (speed > maxBoundSpeed && speed > 1e-6) {
-    const scale = maxBoundSpeed / speed;
-    p.vx *= scale;
-    p.vy *= scale;
-  }
+  return { capNorm, breach, domeLift, partAmount };
 }
 
-function recordNoiseTrail(p: NoiseParticle): void {
-  p.trailHead = (p.trailHead + 1) % NOISE_TRAIL_LEN;
+/** Local capping ceiling height yNorm(xNorm) including the central overshooting top dome. */
+function localCapNorm(
+  xNorm: number,
+  capBase: number,
+  domeLift: number,
+  partAmount: number,
+): number {
+  const dx = xNorm - 0.5;
+  const dome = Math.exp(-(dx * dx) / 0.022) * domeLift * (1 - partAmount * 0.55);
+  // Subtle undulating cloud-deck contour away from center
+  const wave =
+    Math.sin(xNorm * 11.4 + 0.6) * 0.011 + Math.cos(xNorm * 23.0 - 0.4) * 0.005;
+  return capBase - dome + wave;
+}
+
+/** Picks a spawn x in [0.04, 0.96], mostly flanking the centered 3D blue signal corridor. */
+function pickFlankingX(randA: number, randB: number): number {
+  const raw = 0.04 + randA * 0.92;
+  if (Math.abs(raw - 0.5) < 0.06) {
+    const side = raw < 0.5 ? -1 : 1;
+    return Math.max(0.04, Math.min(0.96, 0.5 + side * (0.065 + randB * 0.18)));
+  }
+  return raw;
+}
+
+function recordTrailPoint(p: ConvectiveParcel): void {
+  p.trailHead = (p.trailHead + 1) % TRAIL_LEN;
   p.trailX[p.trailHead] = p.x;
   p.trailY[p.trailHead] = p.y;
-  if (p.trailCount < NOISE_TRAIL_LEN) {
+  if (p.trailCount < TRAIL_LEN) {
     p.trailCount += 1;
   }
 }
 
-function createNoiseParticles(count: number): NoiseParticle[] {
-  const particles: NoiseParticle[] = [];
+function resetTrailAtCurrent(p: ConvectiveParcel): void {
+  p.trailHead = 0;
+  p.trailCount = 1;
+  p.trailX[0] = p.x;
+  p.trailY[0] = p.y;
+}
+
+function spawnParcelFromBottom(
+  p: ConvectiveParcel,
+  randSeed: number,
+  initialY?: number,
+): void {
+  const r1 = seeded01(randSeed + 1.3);
+  const r2 = seeded01(randSeed + 5.7);
+  const r3 = seeded01(randSeed + 9.1);
+  const r4 = seeded01(randSeed + 14.9);
+  const r5 = seeded01(randSeed + 21.4);
+
+  p.x = pickFlankingX(r1, r2);
+  p.y = initialY !== undefined ? initialY : 0.96 + r3 * 0.14;
+  p.depth = 0.25 + r4 * 0.75;
+  p.buoyancy = 0.17 + r5 * 0.18;
+  p.drag = 1.6 + seeded01(randSeed + 28.2) * 1.4;
+  p.vx = (seeded01(randSeed + 33.6) - 0.5) * 0.025;
+  p.vy = -(0.07 + r4 * 0.11) * (0.7 + 0.45 * p.depth);
+  // Push outward away from the central updraft core when hitting the inversion cap
+  const sideBias = p.x < 0.5 ? -1 : 1;
+  p.shearDir = sideBias * (0.65 + seeded01(randSeed + 40.1) * 0.7);
+  p.cooled = 0;
+  p.seed = randSeed;
+  resetTrailAtCurrent(p);
+}
+
+/**
+ * Single physics step combining Archimedes' buoyancy, inversion cooling & outward
+ * wind shear near the capping ceiling, crosswind turbulence, and quadratic drag.
+ */
+function stepParcel(
+  p: ConvectiveParcel,
+  dt: number,
+  elapsed: number,
+  capBase: number,
+  domeLift: number,
+  partAmount: number,
+): void {
+  const ceilingY = localCapNorm(p.x, capBase, domeLift, partAmount);
+  const distBelow = p.y - ceilingY;
+
+  let ax = 0;
+  let ay = 0;
+
+  // Below the capping inversion, positive thermal buoyancy lifts the parcel upward.
+  // Approaching/at the cap (distBelow < 0.16), cold stable air cools the parcel,
+  // reverses its buoyancy downward, and shears it sideways into anvil spread.
+  if (distBelow < 0.16) {
+    const capProximity = clamp01((0.16 - distBelow) / 0.16);
+    const coolRate = 1.45 + capProximity * 3.1;
+    p.cooled = Math.min(1, p.cooled + dt * coolRate);
+
+    // Outward wind shear along the inversion lid
+    const shearBand = Math.exp(-Math.pow((distBelow - 0.02) / 0.085, 2));
+    ax += p.shearDir * (0.14 + 0.24 * p.depth) * (0.35 * capProximity + shearBand);
+
+    // Hard thermal lid keeps noise parcels from piercing the stratosphere
+    if (distBelow < 0) {
+      ay += Math.min(1.6, 0.5 + -distBelow * 8.5);
+    }
+  } else if (p.cooled > 0) {
+    // Once cooled at the cap, noise parcels continue sinking as downdrafts/rain streaks
+    p.cooled = Math.min(1, p.cooled + dt * 0.28);
+  }
+
+  // Net buoyancy force (upward when warm, downward gravity/downdraft once cooled)
+  const netBuoyancy = p.buoyancy * (1 - p.cooled * 1.45) - p.cooled * GRAVITY_COOL_ACCEL;
+  ay -= netBuoyancy;
+
+  // Subtle deterministic atmospheric crosswind turbulence
+  const crossWind =
+    Math.sin(p.y * 9.0 + elapsed * 0.85 + p.seed) * 0.036 +
+    Math.cos(p.x * 7.5 - elapsed * 0.62 + p.seed * 1.3) * 0.018;
+  ax += crossWind * (0.45 + 0.55 * (1 - p.cooled * 0.4));
+
+  // Quadratic aerodynamic drag: F_d = -k * v * |v|
+  const speed = Math.hypot(p.vx, p.vy);
+  ax -= p.drag * p.vx * speed;
+  ay -= p.drag * p.vy * speed;
+
+  // Semi-implicit Euler integration
+  p.vx += ax * dt;
+  p.vy += ay * dt;
+  p.x += p.vx * dt;
+  p.y += p.vy * dt;
+
+  // Gentle side containment drift without hard bounces
+  if (p.x < 0.015) {
+    p.x = 0.015;
+    p.vx = Math.abs(p.vx) * 0.35;
+  } else if (p.x > 0.985) {
+    p.x = 0.985;
+    p.vx = -Math.abs(p.vx) * 0.35;
+  }
+}
+
+function createParcels(count: number): ConvectiveParcel[] {
+  const parcels: ConvectiveParcel[] = [];
+  const initCap = 0.23;
+
   for (let i = 0; i < count; i += 1) {
-    const frac = (i + 0.5) / count;
-    // Semi-major axes spanning inner to outer well; denser in mid-well.
-    const a = 0.25 + Math.pow(frac, 0.88) * 0.86 + (seeded01(i * 3.1 + 1) - 0.5) * 0.04;
-    // Genuine elliptical eccentricities (0.14 .. 0.44), always bound (e < 1).
-    const e = 0.14 + seeded01(i * 7.3 + 4) * 0.3;
-    const omega = seeded01(i * 11.7 + 9) * Math.PI * 2;
-    const direction = i % 9 === 0 ? -1 : 1;
-
-    // Initialize at periapsis with exact vis-viva velocity v_p < v_esc(r_p).
-    const rp = a * (1 - e);
-    const vp = Math.sqrt((GM * (1 + e)) / (a * (1 - e)));
-
-    const cosO = Math.cos(omega);
-    const sinO = Math.sin(omega);
-
-    const p: NoiseParticle = {
-      x: rp * cosO,
-      y: rp * sinO,
-      vx: -sinO * vp * direction,
-      vy: cosO * vp * direction,
-      size: 0.9 + seeded01(i * 5.9 + 2) * 1.15,
-      baseAlpha: 0.14 + seeded01(i * 13.1 + 7) * 0.22,
-      tint:
-        i % 3 === 0
-          ? [124, 156, 198]
-          : i % 3 === 1
-            ? [148, 178, 214]
-            : [108, 140, 182],
-      trailX: new Float32Array(NOISE_TRAIL_LEN),
-      trailY: new Float32Array(NOISE_TRAIL_LEN),
+    const seed = i * 7.919 + 3.17;
+    const p: ConvectiveParcel = {
+      x: 0.5,
+      y: 0.8,
+      vx: 0,
+      vy: -0.1,
+      buoyancy: 0.24,
+      drag: 2.0,
+      shearDir: i % 2 === 0 ? -1 : 1,
+      depth: 0.6,
+      cooled: 0,
+      seed,
+      trailX: new Float32Array(TRAIL_LEN),
+      trailY: new Float32Array(TRAIL_LEN),
       trailHead: 0,
       trailCount: 0,
     };
 
-    // Advance each orbit by a deterministic phase using real gravity steps.
-    const warmupSteps = Math.floor(seeded01(i * 17.3 + 5) * 190);
-    for (let s = 0; s < warmupSteps; s += 1) {
-      stepNoiseParticle(p, 0.018);
-      if (s >= warmupSteps - NOISE_TRAIL_LEN) {
-        recordNoiseTrail(p);
+    const startY = 0.3 + seeded01(seed + 45.2) * 0.78;
+    spawnParcelFromBottom(p, seed, startY);
+
+    // Deterministically stagger warmup so frame 0 shows rising, stalling, curling, and falling streaks
+    const steps = 38 + Math.floor(seeded01(seed + 58.3) * (WARMUP_STEPS - 38));
+    for (let s = 0; s < steps; s += 1) {
+      stepParcel(p, 0.025, s * 0.025, initCap, 0, 0);
+      if (p.y > 1.12 || p.y < 0.08) {
+        spawnParcelFromBottom(p, seed + s * 0.37, 0.95 + seeded01(seed + s) * 0.14);
+      }
+      if (s >= steps - TRAIL_LEN) {
+        recordTrailPoint(p);
       }
     }
     if (p.trailCount === 0) {
-      recordNoiseTrail(p);
+      recordTrailPoint(p);
     }
 
-    particles.push(p);
+    parcels.push(p);
   }
-  return particles;
+
+  return parcels;
 }
 
-/**
- * Integrates the signal's escape trajectory from a bound elliptical orbit inside
- * the gravity well using Newtonian gravity and v_esc = sqrt(2GM / r).
- * Rigidly rotated by a single constant angle (central-force symmetry) so the
- * hyperbolic escape asymptote leads cleanly into the upper-center orange entrance.
- */
-function buildSignalPhysicsPath(): { samples: SignalSample[]; escapeIndex: number } {
-  const raw: SignalSample[] = [];
-  let x = 0.4;
-  let y = 0;
-  let vx = 0;
-  let vy = Math.sqrt(GM / 0.4) * 0.94;
-  let escapeIndex = Math.floor(SIGNAL_STEPS * 0.54);
-  let escapedFound = false;
+/** Shifts all parcel positions & trails vertically for scroll-reversible parallax. */
+function applyScrollParallax(
+  parcels: ConvectiveParcel[],
+  dp2: number,
+  capNorm: number,
+): void {
+  if (Math.abs(dp2) < 1e-5) return;
 
-  for (let i = 0; i < SIGNAL_STEPS; i += 1) {
-    const u = i / (SIGNAL_STEPS - 1);
-    const r2 = x * x + y * y + SOFTENING_SQ;
-    const r = Math.sqrt(r2);
-    const v = Math.hypot(vx, vy);
-    const vEsc = escapeVelocity(r);
-    const ratio = v / vEsc;
+  const isJump = Math.abs(dp2) > 0.12;
+  for (let i = 0; i < parcels.length; i += 1) {
+    const p = parcels[i];
+    const shift = dp2 * (0.85 + 0.65 * p.depth) * 1.35;
+    p.y += shift;
 
-    if (!escapedFound && ratio >= 1.0) {
-      escapeIndex = i;
-      escapedFound = true;
+    for (let t = 0; t < p.trailCount; t += 1) {
+      const idx = (p.trailHead - t + TRAIL_LEN) % TRAIL_LEN;
+      p.trailY[idx] += shift;
     }
 
-    raw.push({ x, y, r, v, vEsc, ratio });
-
-    // Smooth prograde tangential acceleration widens the orbit until v > v_esc,
-    // after which pure Newtonian gravity shapes the open hyperbolic escape arc.
-    const thrust =
-      0.8 * smoothstep01(0.1, 0.28, u) * (1 - smoothstep01(0.6, 0.74, u));
-
-    const invR3 = 1 / (r2 * r);
-    const ax = -GM * x * invR3 + (v > 1e-6 ? (vx / v) * thrust : 0);
-    const ay = -GM * y * invR3 + (v > 1e-6 ? (vy / v) * thrust : 0);
-
-    const vxHalf = vx + 0.5 * ax * SIGNAL_DT;
-    const vyHalf = vy + 0.5 * ay * SIGNAL_DT;
-    x += vxHalf * SIGNAL_DT;
-    y += vyHalf * SIGNAL_DT;
-
-    const r2n = x * x + y * y + SOFTENING_SQ;
-    const rn = Math.sqrt(r2n);
-    const vn = Math.hypot(vxHalf, vyHalf);
-    const invR3n = 1 / (r2n * rn);
-    const axn = -GM * x * invR3n + (vn > 1e-6 ? (vxHalf / vn) * thrust : 0);
-    const ayn = -GM * y * invR3n + (vn > 1e-6 ? (vyHalf / vn) * thrust : 0);
-
-    vx = vxHalf + 0.5 * axn * SIGNAL_DT;
-    vy = vyHalf + 0.5 * ayn * SIGNAL_DT;
+    // Wrap smoothly if a rapid scrub pushes parcels past screen margins while inside storm
+    if (capNorm < 0.76) {
+      if (p.y < -0.16 && dp2 < 0) {
+        p.y = 0.96 + seeded01(p.seed + i + p.y) * 0.12;
+        p.cooled = 0;
+        p.vy = -(0.07 + p.depth * 0.1);
+        resetTrailAtCurrent(p);
+      } else if (p.y > 1.18 && dp2 < 0) {
+        p.y = Math.max(capNorm + 0.08, 0.3 + seeded01(p.seed * 1.7 + i) * 0.66);
+        resetTrailAtCurrent(p);
+      } else if (isJump && p.y > 1.18) {
+        // When jumping back into storm deck, keep visible distribution
+        resetTrailAtCurrent(p);
+      }
+    }
   }
-
-  const last = raw[raw.length - 1];
-  const exitAngle = Math.atan2(last.y, last.x);
-  const targetAngle = -Math.PI * 0.545;
-  const rot = targetAngle - exitAngle;
-  const cosR = Math.cos(rot);
-  const sinR = Math.sin(rot);
-
-  const samples: SignalSample[] = raw.map((pt) => ({
-    ...pt,
-    x: pt.x * cosR - pt.y * sinR,
-    y: pt.x * sinR + pt.y * cosR,
-  }));
-
-  return { samples, escapeIndex };
 }
 
-const SIGNAL_TRAJECTORY = buildSignalPhysicsPath();
-
-interface ProjectionMetrics {
-  cx: number;
-  cy: number;
-  wellScale: number;
-  sagDepth: number;
-  massRadius: number;
-}
-
-function getProjectionMetrics(width: number, height: number): ProjectionMetrics {
-  const isMobile = width < 640;
-  const cx = isMobile ? width * 0.56 : width * 0.585;
-  const cy = isMobile ? height * 0.565 : height * 0.65;
-  const wellScale = isMobile
-    ? Math.min(width * 0.32, height * 0.21)
-    : Math.min(width * 0.28, height * 0.35);
-  return {
-    cx,
-    cy,
-    wellScale,
-    sagDepth: wellScale * 0.145,
-    massRadius: Math.max(15, wellScale * 0.115),
-  };
-}
-
-/** Projects orbital-plane (x, y) into screen space with gravitational well sag. */
-function projectOrbital(
-  x: number,
-  y: number,
-  m: ProjectionMetrics,
-): { sx: number; sy: number } {
-  const r = Math.hypot(x, y);
-  const sag = Math.max(0, m.sagDepth / (r + 0.24) - m.sagDepth / 1.89);
-  return {
-    sx: m.cx + x * m.wellScale,
-    sy: m.cy + y * m.wellScale * WELL_TILT_Y + sag,
-  };
-}
-
-function drawGravityWellScene(
+/** Soft layered atmospheric mist bands tracing the capping inversion (no ctx.filter blurs). */
+function drawInversionCeiling(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  particles: NoiseParticle[],
-  scrollU: number,
-  wellAlpha: number,
-  signalAlpha: number,
+  capNorm: number,
+  breach: number,
+  domeLift: number,
+  partAmount: number,
+  masterAlpha: number,
 ): void {
-  ctx.clearRect(0, 0, width, height);
-  if (wellAlpha <= 0.004 && signalAlpha <= 0.004) return;
+  const segs = 40;
+  const bandThickness = height * (0.115 + (1 - breach) * 0.045);
 
-  const m = getProjectionMetrics(width, height);
-  const massCenter = projectOrbital(0, 0, m);
-  // Clamp mass center slightly above bottom of well funnel so rings bend visibly into it.
-  const massY = m.cy + m.sagDepth * 1.18;
+  // Split into left/center/right horizontal fades so the ceiling visibly parts outward on breach
+  const drawMistPass = (
+    offsetY: number,
+    thickness: number,
+    slateAlpha: number,
+    amberAlpha: number,
+    isRim: boolean,
+  ) => {
+    const startX = 0;
+    const endX = width;
 
-  // 1. Dark absorbing gravity shadow under the noise well
-  if (wellAlpha > 0.004) {
+    // Sample ceiling contour points
+    const pts: Array<{ x: number; y: number }> = [];
+    for (let i = 0; i <= segs; i += 1) {
+      const u = i / segs;
+      const y = localCapNorm(u, capNorm, domeLift, partAmount) * height + offsetY;
+      pts.push({ x: startX + u * (endX - startX), y });
+    }
+
+    const midY = localCapNorm(0.5, capNorm, domeLift, partAmount) * height + offsetY;
+    const vGrad = ctx.createLinearGradient(0, midY - thickness * 0.55, 0, midY + thickness * 0.55);
+
+    const mixR = Math.round(82 + (224 - 82) * breach);
+    const mixG = Math.round(118 + (138 - 118) * breach);
+    const mixB = Math.round(162 + (62 - 162) * breach);
+    const baseA = (slateAlpha * (1 - breach) + amberAlpha * breach) * masterAlpha;
+
+    if (isRim) {
+      vGrad.addColorStop(0, `rgba(${mixR}, ${mixG}, ${mixB}, 0)`);
+      vGrad.addColorStop(0.5, `rgba(${mixR}, ${mixG}, ${mixB}, ${baseA.toFixed(3)})`);
+      vGrad.addColorStop(1, `rgba(${mixR}, ${mixG}, ${mixB}, 0)`);
+    } else {
+      vGrad.addColorStop(0, `rgba(10, 18, 34, 0)`);
+      vGrad.addColorStop(0.45, `rgba(${mixR}, ${mixG}, ${mixB}, ${baseA.toFixed(3)})`);
+      vGrad.addColorStop(0.82, `rgba(14, 24, 44, ${(baseA * 0.35).toFixed(3)})`);
+      vGrad.addColorStop(1, `rgba(14, 24, 44, 0)`);
+    }
+
     ctx.save();
-    ctx.globalAlpha = wellAlpha;
-
-    const shadowR = m.wellScale * 1.35;
-    const shadowGrad = ctx.createRadialGradient(
-      m.cx,
-      massY,
-      m.massRadius * 0.35,
-      m.cx,
-      m.cy + m.sagDepth * 0.45,
-      shadowR,
-    );
-    shadowGrad.addColorStop(0, 'rgba(1, 3, 8, 0.82)');
-    shadowGrad.addColorStop(0.28, 'rgba(2, 5, 13, 0.5)');
-    shadowGrad.addColorStop(0.62, 'rgba(4, 9, 20, 0.16)');
-    shadowGrad.addColorStop(1, 'rgba(4, 9, 20, 0)');
-    ctx.fillStyle = shadowGrad;
-    ctx.beginPath();
-    ctx.arc(m.cx, m.cy + m.sagDepth * 0.45, shadowR, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 2. Faint radial funnel meridians bending downward into the gravity well
-    ctx.lineWidth = 0.85;
-    for (let k = 0; k < MERIDIAN_COUNT; k += 1) {
-      const ang = (k / MERIDIAN_COUNT) * Math.PI * 2 + 0.22;
-      const cosA = Math.cos(ang);
-      const sinA = Math.sin(ang);
-      const outer = projectOrbital(cosA * 1.26, sinA * 1.26, m);
-      const inner = projectOrbital(cosA * 0.14, sinA * 0.14, m);
-
-      const lineGrad = ctx.createLinearGradient(
-        outer.sx,
-        outer.sy,
-        inner.sx,
-        inner.sy,
-      );
-      lineGrad.addColorStop(0, 'rgba(116, 152, 198, 0)');
-      lineGrad.addColorStop(0.45, 'rgba(116, 152, 198, 0.055)');
-      lineGrad.addColorStop(0.88, 'rgba(130, 168, 214, 0.095)');
-      lineGrad.addColorStop(1, 'rgba(92, 126, 174, 0.02)');
-
-      ctx.strokeStyle = lineGrad;
+    // Part the center cleanly outward into flanking vapor wisps during breakthrough
+    if (partAmount > 0.01) {
+      const gapHalfW = width * (0.04 + partAmount * 0.34);
+      const drawHalf = (isLeft: boolean) => {
+        ctx.save();
+        ctx.beginPath();
+        if (isLeft) {
+          ctx.rect(0, 0, Math.max(0, width * 0.5 - gapHalfW + width * 0.06), height);
+        } else {
+          ctx.rect(Math.min(width, width * 0.5 + gapHalfW - width * 0.06), 0, width, height);
+        }
+        ctx.clip();
+        ctx.globalAlpha = 1 - partAmount * 0.38;
+        ctx.fillStyle = vGrad;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y - thickness * 0.55);
+        for (let i = 1; i <= segs; i += 1) {
+          ctx.lineTo(pts[i].x, pts[i].y - thickness * 0.55);
+        }
+        for (let i = segs; i >= 0; i -= 1) {
+          ctx.lineTo(pts[i].x, pts[i].y + thickness * 0.55);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      };
+      drawHalf(true);
+      drawHalf(false);
+    } else {
+      ctx.fillStyle = vGrad;
       ctx.beginPath();
-      const steps = 18;
-      for (let s = 0; s <= steps; s += 1) {
-        const rr = 1.26 - (s / steps) * (1.26 - 0.14);
-        const pt = projectOrbital(cosA * rr, sinA * rr, m);
-        if (s === 0) ctx.moveTo(pt.sx, pt.sy);
-        else ctx.lineTo(pt.sx, pt.sy);
+      ctx.moveTo(pts[0].x, pts[0].y - thickness * 0.55);
+      for (let i = 1; i <= segs; i += 1) {
+        ctx.lineTo(pts[i].x, pts[i].y - thickness * 0.55);
+      }
+      for (let i = segs; i >= 0; i -= 1) {
+        ctx.lineTo(pts[i].x, pts[i].y + thickness * 0.55);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Fine backlit crest contour highlighting the physical inversion boundary
+    if (isRim) {
+      const hGrad = ctx.createLinearGradient(0, 0, width, 0);
+      hGrad.addColorStop(0, `rgba(${mixR}, ${mixG}, ${mixB}, 0)`);
+      hGrad.addColorStop(0.24, `rgba(${mixR}, ${mixG}, ${mixB}, ${(baseA * 0.85).toFixed(3)})`);
+      hGrad.addColorStop(
+        0.5,
+        `rgba(${mixR}, ${mixG}, ${mixB}, ${(baseA * (1.25 - partAmount * 1.15)).toFixed(3)})`,
+      );
+      hGrad.addColorStop(0.76, `rgba(${mixR}, ${mixG}, ${mixB}, ${(baseA * 0.85).toFixed(3)})`);
+      hGrad.addColorStop(1, `rgba(${mixR}, ${mixG}, ${mixB}, 0)`);
+
+      ctx.strokeStyle = hGrad;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let i = 0; i <= segs; i += 1) {
+        if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+        else ctx.lineTo(pts[i].x, pts[i].y);
       }
       ctx.stroke();
     }
 
-    // 3. Faint concentric rings depressed into the potential funnel
-    const ringSegs = 72;
-    for (let rIdx = 0; rIdx < RING_RADII.length; rIdx += 1) {
-      const radius = RING_RADII[rIdx];
-      const innerWeight = 1 - rIdx / (RING_RADII.length - 1);
-      const ringAlpha = 0.048 + innerWeight * 0.115;
+    ctx.restore();
+  };
 
-      // Back half (y < 0) slightly dimmer, front lip (y >= 0) subtly crisper
-      for (let half = 0; half < 2; half += 1) {
-        const startA = half === 0 ? Math.PI : 0;
-        const endA = half === 0 ? Math.PI * 2 : Math.PI;
-        const halfAlpha = half === 0 ? ringAlpha * 0.68 : ringAlpha;
+  drawMistPass(-bandThickness * 0.08, bandThickness, 0.065, 0.082, false);
+  drawMistPass(bandThickness * 0.06, bandThickness * 0.55, 0.048, 0.062, false);
+  drawMistPass(-2, bandThickness * 0.28, 0.088, 0.11, true);
+}
 
-        ctx.strokeStyle = `rgba(134, 172, 218, ${halfAlpha.toFixed(3)})`;
-        ctx.lineWidth = 0.8 + innerWeight * 0.45;
+/** Whisper-faint laminar cyan streamlines framing the existing centered 3D blue signal. */
+function drawLaminarSlipstream(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  capNorm: number,
+  breach: number,
+  domeLift: number,
+  partAmount: number,
+  elapsed: number,
+  masterAlpha: number,
+): void {
+  if (masterAlpha <= 0.01) return;
+
+  const offsets = [-0.055, -0.022, 0.022, 0.055];
+  const capYCenter = localCapNorm(0.5, capNorm, domeLift, partAmount);
+  const topY = Math.max(0.06, capYCenter - 0.14 - breach * 0.12) * height;
+  const bottomY = height * 0.94;
+  const spanY = bottomY - topY;
+  if (spanY < 30) return;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  const segs = 22;
+
+  for (let l = 0; l < offsets.length; l += 1) {
+    const baseOffset = offsets[l];
+    const isInner = Math.abs(baseOffset) < 0.03;
+    const baseAlpha = (isInner ? 0.095 : 0.052) * (1 - breach * 0.35) * masterAlpha;
+    if (baseAlpha <= 0.005) continue;
+
+    const grad = ctx.createLinearGradient(0, bottomY, 0, topY);
+    grad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+    grad.addColorStop(0.28, `rgba(56, 189, 248, ${(baseAlpha * 0.72).toFixed(3)})`);
+    grad.addColorStop(0.68, `rgba(125, 211, 252, ${baseAlpha.toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = isInner ? 1.15 : 0.85;
+    ctx.beginPath();
+
+    for (let s = 0; s <= segs; s += 1) {
+      const t = s / segs; // 0 bottom -> 1 top
+      const y = bottomY - t * spanY;
+      // Gently converges in the focused updraft core, then curls softly outward around the dome top
+      const pinch = 1 - Math.sin(t * Math.PI * 0.78) * 0.32;
+      const domeFlare = Math.pow(Math.max(0, t - 0.66) / 0.34, 2) * (0.048 + breach * 0.04);
+      const side = Math.sign(baseOffset);
+      const sway = Math.sin(t * 6.5 - elapsed * 1.15 + l * 1.7) * 0.0045;
+      const x =
+        (0.5 + baseOffset * pinch + side * domeFlare + sway) * width;
+
+      if (s === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/** Draws tapered translucent streaks for rising, stalling/curling, and falling noise parcels. */
+function drawNoiseParcels(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  parcels: ConvectiveParcel[],
+  masterAlpha: number,
+): void {
+  if (masterAlpha <= 0.01) return;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  for (let i = 0; i < parcels.length; i += 1) {
+    const p = parcels[i];
+    if (p.y < -0.15 || p.y > 1.15) continue;
+
+    // Fade gently near viewport edges
+    const edgeV = smoothstep01(-0.08, 0.08, p.y) * (1 - smoothstep01(0.94, 1.12, p.y));
+    const edgeH = smoothstep01(0.0, 0.06, p.x) * (1 - smoothstep01(0.94, 1.0, p.x));
+    const vis = edgeV * edgeH * masterAlpha;
+    if (vis <= 0.01) continue;
+
+    // Classify thermal state smoothly from vertical velocity & cooling
+    const isFalling = p.vy > 0.025 && p.cooled > 0.55;
+    const isStalling = !isFalling && (Math.abs(p.vy) < 0.048 || p.cooled > 0.3);
+
+    let r = 130;
+    let g = 170;
+    let b = 212;
+    let alphaPeak = 0.12 + p.depth * 0.17; // 0.12 .. 0.29 rising
+    let widthBase = 0.95 + p.depth * 1.1;
+
+    if (isStalling) {
+      r = 118;
+      g = 146;
+      b = 180;
+      alphaPeak = 0.08 + p.depth * 0.11; // 0.08 .. 0.19 stalling/curling
+      widthBase = 0.9 + p.depth * 0.85;
+    } else if (isFalling) {
+      r = 96;
+      g = 126;
+      b = 164;
+      alphaPeak = 0.07 + p.depth * 0.095; // 0.07 .. 0.165 rain/downdraft
+      widthBase = 0.65 + p.depth * 0.55;
+    }
+
+    const alpha = alphaPeak * vis;
+    const headX = p.x * width;
+    const headY = p.y * height;
+
+    if (p.trailCount >= 2) {
+      const tailIdx = (p.trailHead - (p.trailCount - 1) + TRAIL_LEN) % TRAIL_LEN;
+      const tailX = p.trailX[tailIdx] * width;
+      const tailY = p.trailY[tailIdx] * height;
+
+      // Guard against long jump lines if trail was far away
+      if (Math.hypot(headX - tailX, headY - tailY) < height * 0.28) {
+        const grad = ctx.createLinearGradient(tailX, tailY, headX, headY);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
+        grad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, ${(alpha * 0.48).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`);
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = widthBase;
         ctx.beginPath();
-        for (let s = 0; s <= ringSegs / 2; s += 1) {
-          const theta = startA + (s / (ringSegs / 2)) * (endA - startA);
-          const pt = projectOrbital(
-            Math.cos(theta) * radius,
-            Math.sin(theta) * radius,
-            m,
-          );
-          if (s === 0) ctx.moveTo(pt.sx, pt.sy);
-          else ctx.lineTo(pt.sx, pt.sy);
+        for (let t = p.trailCount - 1; t >= 0; t -= 1) {
+          const idx = (p.trailHead - t + TRAIL_LEN) % TRAIL_LEN;
+          const sx = p.trailX[idx] * width;
+          const sy = p.trailY[idx] * height;
+          if (t === p.trailCount - 1) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
         }
         ctx.stroke();
       }
     }
 
-    // Helper to draw either back-half (y < 0) or front-half (y >= 0) orbiting particles
-    const drawNoiseLayer = (front: boolean) => {
-      for (let i = 0; i < particles.length; i += 1) {
-        const p = particles[i];
-        if (front ? p.y < 0 : p.y >= 0) continue;
-
-        const r = Math.hypot(p.x, p.y);
-        const speed = Math.hypot(p.vx, p.vy);
-        const speedBoost = Math.min(1, speed / 2.2);
-        const depthFactor = front ? 1.0 : 0.72;
-        const dotAlpha = Math.min(
-          0.42,
-          (p.baseAlpha + speedBoost * 0.08) * depthFactor,
-        );
-        const [cr, cg, cb] = p.tint;
-
-        // Subtle short orbital streak reflecting local Keplerian speed
-        if (p.trailCount > 1) {
-          ctx.beginPath();
-          for (let t = 0; t < p.trailCount; t += 1) {
-            const idx =
-              (p.trailHead - (p.trailCount - 1 - t) + NOISE_TRAIL_LEN) %
-              NOISE_TRAIL_LEN;
-            const pt = projectOrbital(p.trailX[idx], p.trailY[idx], m);
-            if (t === 0) ctx.moveTo(pt.sx, pt.sy);
-            else ctx.lineTo(pt.sx, pt.sy);
-          }
-          ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${(dotAlpha * 0.28).toFixed(3)})`;
-          ctx.lineWidth = Math.max(0.65, p.size * 0.6);
-          ctx.lineCap = 'round';
-          ctx.stroke();
-        }
-
-        const pos = projectOrbital(p.x, p.y, m);
-        // Slightly tighten particle radius when deep near core so inner well stays crisp
-        const dotR = p.size * (0.86 + Math.min(0.24, r * 0.2));
-        ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${dotAlpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(pos.sx, pos.sy, dotR, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    };
-
-    // 4. Back-half dim orbiting noise particles (occluded behind dark mass)
-    drawNoiseLayer(false);
-
-    // 5. The dark, heavy central mass (the noise)
-    const coreX = massCenter.sx;
-    const coreY = massY;
-
-    const wellVoid = ctx.createRadialGradient(
-      coreX,
-      coreY,
-      m.massRadius * 0.2,
-      coreX,
-      coreY,
-      m.massRadius * 2.35,
-    );
-    wellVoid.addColorStop(0, 'rgba(1, 2, 6, 0.96)');
-    wellVoid.addColorStop(0.45, 'rgba(2, 4, 10, 0.72)');
-    wellVoid.addColorStop(1, 'rgba(2, 4, 10, 0)');
-    ctx.fillStyle = wellVoid;
-    ctx.beginPath();
-    ctx.arc(coreX, coreY, m.massRadius * 2.35, 0, Math.PI * 2);
-    ctx.fill();
-
-    const sphereGrad = ctx.createRadialGradient(
-      coreX - m.massRadius * 0.3,
-      coreY - m.massRadius * 0.34,
-      m.massRadius * 0.1,
-      coreX,
-      coreY,
-      m.massRadius,
-    );
-    sphereGrad.addColorStop(0, '#0c1426');
-    sphereGrad.addColorStop(0.48, '#040710');
-    sphereGrad.addColorStop(1, '#010205');
-    ctx.fillStyle = sphereGrad;
-    ctx.beginPath();
-    ctx.arc(coreX, coreY, m.massRadius, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Subtle upper-left gravitational horizon rim catching dim storm light
-    const rimGrad = ctx.createLinearGradient(
-      coreX - m.massRadius,
-      coreY - m.massRadius,
-      coreX + m.massRadius,
-      coreY + m.massRadius,
-    );
-    rimGrad.addColorStop(0, 'rgba(128, 166, 214, 0.24)');
-    rimGrad.addColorStop(0.45, 'rgba(72, 104, 148, 0.1)');
-    rimGrad.addColorStop(1, 'rgba(12, 20, 36, 0.03)');
-    ctx.strokeStyle = rimGrad;
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.arc(coreX, coreY, m.massRadius, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // 6. Front-half dim orbiting noise particles
-    drawNoiseLayer(true);
-
-    ctx.restore();
+    // Subtle dim head dot on rising parcels so competing updrafts remain legible without competing with the 3D signal
+    if (!isFalling) {
+      const headR = (0.9 + p.depth * 0.8) * (isStalling ? 0.82 : 1.0);
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${Math.min(0.3, alpha * 1.15).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(headX, headY, headR, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
-  // 7. The Signal — starts inside the well as just another particle, gains speed,
-  // crosses v_esc = sqrt(2GM/r), stops curving, and arcs out with a brightening blue trail.
-  if (signalAlpha > 0.004) {
-    const samples = SIGNAL_TRAJECTORY.samples;
-    const clampedU = Math.max(0, Math.min(1, scrollU));
-    const exactIdx = clampedU * (samples.length - 1);
-    const i0 = Math.floor(exactIdx);
-    const i1 = Math.min(samples.length - 1, i0 + 1);
-    const frac = exactIdx - i0;
+  ctx.restore();
+}
 
-    const s0 = samples[i0];
-    const s1 = samples[i1];
-    const headX = s0.x + (s1.x - s0.x) * frac;
-    const headY = s0.y + (s1.y - s0.y) * frac;
-    const ratio = s0.ratio + (s1.ratio - s0.ratio) * frac;
+function drawLiveConvectiveScene(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  parcels: ConvectiveParcel[],
+  p2: number,
+  altitude: number,
+  elapsed: number,
+): void {
+  ctx.clearRect(0, 0, width, height);
 
-    const awaken = smoothstep01(0.03, 0.44, clampedU);
-    const escaped = smoothstep01(0.92, 1.16, ratio);
-    const intensity = Math.min(1, 0.18 + awaken * 0.46 + escaped * 0.42);
+  const enterFade = smoothstep01(0.0, 0.025, p2);
+  const exitFade =
+    (1 - smoothstep01(0.36, 0.46, p2)) * (1 - smoothstep01(0.48, 0.85, altitude));
+  const masterAlpha = enterFade * exitFade;
+  if (masterAlpha <= 0.004) return;
 
-    // Trail lengthens from a subtle dim whisper inside the well to a long sweeping arc on escape
-    const trailSteps = Math.round(10 + awaken * 42 + escaped * 115);
-    const trailStartIdx = Math.max(0, i0 - trailSteps);
+  const { capNorm, breach, domeLift, partAmount } = computeCeilingState(p2, altitude);
 
-    const trailPts: Array<{ sx: number; sy: number }> = [];
-    for (let idx = trailStartIdx; idx <= i0; idx += 1) {
-      trailPts.push(projectOrbital(samples[idx].x, samples[idx].y, m));
-    }
-    const headScreen = projectOrbital(headX, headY, m);
-    trailPts.push(headScreen);
+  drawInversionCeiling(ctx, width, height, capNorm, breach, domeLift, partAmount, masterAlpha);
+  drawLaminarSlipstream(
+    ctx,
+    width,
+    height,
+    capNorm,
+    breach,
+    domeLift,
+    partAmount,
+    elapsed,
+    masterAlpha,
+  );
+  drawNoiseParcels(ctx, width, height, parcels, masterAlpha);
+}
 
-    ctx.save();
-    ctx.globalAlpha = signalAlpha;
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+/** Static still frame for prefers-reduced-motion: punched-through blue signal above the dark storm ceiling. */
+function drawReducedMotionStill(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  parcels: ConvectiveParcel[],
+): void {
+  ctx.clearRect(0, 0, width, height);
 
-    const nPts = trailPts.length;
-    if (nPts >= 2) {
-      // Precompute smooth unit normals along the trail for seamless continuous tapered ribbons
-      const normalsX = new Float32Array(nPts);
-      const normalsY = new Float32Array(nPts);
-      for (let k = 0; k < nPts; k += 1) {
-        const prev = trailPts[Math.max(0, k - 1)];
-        const next = trailPts[Math.min(nPts - 1, k + 1)];
-        const tx = next.sx - prev.sx;
-        const ty = next.sy - prev.sy;
-        const len = Math.hypot(tx, ty) || 1;
-        normalsX[k] = -ty / len;
-        normalsY[k] = tx / len;
-      }
+  // Subtle warm orange breakthrough glow above the parted storm ceiling
+  const skyGrad = ctx.createRadialGradient(
+    width * 0.5,
+    height * 0.14,
+    width * 0.02,
+    width * 0.5,
+    height * 0.22,
+    Math.max(width, height) * 0.58,
+  );
+  skyGrad.addColorStop(0, 'rgba(245, 158, 11, 0.22)');
+  skyGrad.addColorStop(0.38, 'rgba(234, 88, 12, 0.1)');
+  skyGrad.addColorStop(1, 'rgba(4, 7, 16, 0)');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, width, height);
 
-      const drawTaperedRibbon = (
-        startFrac: number,
-        maxHalfWidth: number,
-        rgb: string,
-        midAlpha: number,
-        headAlpha: number,
-      ) => {
-        const firstIdx = Math.min(
-          nPts - 2,
-          Math.max(0, Math.floor(startFrac * (nPts - 1))),
-        );
-        const span = nPts - 1 - firstIdx;
-        if (span < 1) return;
+  const capNorm = 0.46;
+  const breach = 0.55;
+  const domeLift = 0.048;
+  const partAmount = 0.48;
 
-        const tailPt = trailPts[firstIdx];
-        const headPt = trailPts[nPts - 1];
-        const grad = ctx.createLinearGradient(
-          tailPt.sx,
-          tailPt.sy,
-          headPt.sx,
-          headPt.sy,
-        );
-        grad.addColorStop(0, `rgba(${rgb}, 0)`);
-        grad.addColorStop(0.45, `rgba(${rgb}, ${midAlpha.toFixed(3)})`);
-        grad.addColorStop(1, `rgba(${rgb}, ${headAlpha.toFixed(3)})`);
+  drawInversionCeiling(ctx, width, height, capNorm, breach, domeLift, partAmount, 1);
+  drawLaminarSlipstream(ctx, width, height, capNorm, breach, domeLift, partAmount, 0, 1);
+  drawNoiseParcels(ctx, width, height, parcels, 1);
 
-        ctx.beginPath();
-        // Forward along left ribbon edge
-        for (let k = firstIdx; k < nPts; k += 1) {
-          const t = (k - firstIdx) / span;
-          const hw = maxHalfWidth * Math.pow(t, 1.35);
-          const px = trailPts[k].sx + normalsX[k] * hw;
-          const py = trailPts[k].sy + normalsY[k] * hw;
-          if (k === firstIdx) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        // Back along right ribbon edge
-        for (let k = nPts - 1; k >= firstIdx; k -= 1) {
-          const t = (k - firstIdx) / span;
-          const hw = maxHalfWidth * Math.pow(t, 1.35);
-          const px = trailPts[k].sx - normalsX[k] * hw;
-          const py = trailPts[k].sy - normalsY[k] * hw;
-          ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.fillStyle = grad;
-        ctx.fill();
-      };
+  // Single bright cyan-blue signal punching cleanly above the storm ceiling
+  const sigX = width * 0.5;
+  const sigY = height * 0.24;
+  const tailY = height * 0.72;
 
-      // 1. Wide sapphire-cobalt outer sheath
-      drawTaperedRibbon(
-        0,
-        1.4 + intensity * 4.6,
-        '2, 132, 199',
-        0.09 + intensity * 0.2,
-        0.22 + intensity * 0.42,
-      );
-      // 2. Electric-cyan mid plasma body
-      drawTaperedRibbon(
-        0.06,
-        0.75 + intensity * 2.1,
-        '56, 189, 248',
-        0.14 + intensity * 0.34,
-        0.34 + intensity * 0.56,
-      );
-      // 3. Fine icy-white inner core along leading half
-      drawTaperedRibbon(
-        0.36,
-        0.38 + intensity * 0.82,
-        '228, 249, 255',
-        0.16 + intensity * 0.36,
-        0.42 + intensity * 0.54,
-      );
-    }
+  ctx.save();
+  ctx.lineCap = 'round';
 
-    // Subtle luminance lift right as the signal crosses v = v_esc
-    const thresholdPulse =
-      Math.exp(-Math.pow((ratio - 1.02) / 0.14, 2)) * 0.32;
+  const trailGrad = ctx.createLinearGradient(sigX, tailY, sigX, sigY);
+  trailGrad.addColorStop(0, 'rgba(2, 132, 199, 0)');
+  trailGrad.addColorStop(0.55, 'rgba(56, 189, 248, 0.45)');
+  trailGrad.addColorStop(1, 'rgba(224, 247, 255, 0.92)');
 
-    // Wide atmospheric cyan-cobalt bloom around the bright signal point
-    const bloomR = 8 + intensity * 25 + thresholdPulse * 14;
-    const bloomGrad = ctx.createRadialGradient(
-      headScreen.sx,
-      headScreen.sy,
-      0,
-      headScreen.sx,
-      headScreen.sy,
-      bloomR,
-    );
-    bloomGrad.addColorStop(
-      0,
-      `rgba(232, 250, 255, ${(0.42 + intensity * 0.56).toFixed(3)})`,
-    );
-    bloomGrad.addColorStop(
-      0.22,
-      `rgba(56, 189, 248, ${(0.24 + intensity * 0.52).toFixed(3)})`,
-    );
-    bloomGrad.addColorStop(
-      0.56,
-      `rgba(2, 132, 199, ${(0.08 + intensity * 0.24).toFixed(3)})`,
-    );
-    bloomGrad.addColorStop(1, 'rgba(2, 132, 199, 0)');
-    ctx.fillStyle = bloomGrad;
-    ctx.beginPath();
-    ctx.arc(headScreen.sx, headScreen.sy, bloomR, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.strokeStyle = 'rgba(2, 132, 199, 0.28)';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(sigX, tailY);
+  ctx.lineTo(sigX, sigY);
+  ctx.stroke();
 
-    // Crisp luminous core point — brightest element on screen
-    const coreR = 1.65 + intensity * 2.55;
-    ctx.fillStyle = `rgba(248, 253, 255, ${(0.58 + intensity * 0.42).toFixed(3)})`;
-    ctx.beginPath();
-    ctx.arc(headScreen.sx, headScreen.sy, coreR, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.strokeStyle = trailGrad;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(sigX, tailY);
+  ctx.lineTo(sigX, sigY);
+  ctx.stroke();
 
-    ctx.restore();
-  }
+  const bloom = ctx.createRadialGradient(sigX, sigY, 0, sigX, sigY, 34);
+  bloom.addColorStop(0, 'rgba(232, 250, 255, 0.95)');
+  bloom.addColorStop(0.25, 'rgba(56, 189, 248, 0.65)');
+  bloom.addColorStop(0.6, 'rgba(2, 132, 199, 0.22)');
+  bloom.addColorStop(1, 'rgba(2, 132, 199, 0)');
+  ctx.fillStyle = bloom;
+  ctx.beginPath();
+  ctx.arc(sigX, sigY, 34, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(248, 253, 255, 1)';
+  ctx.beginPath();
+  ctx.arc(sigX, sigY, 3.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 export const ReachEscapeField = forwardRef<
@@ -671,20 +706,21 @@ export const ReachEscapeField = forwardRef<
 
   const [reducedVisible, setReducedVisible] = useState(false);
 
-  // Runtime state kept in refs for zero React re-renders during scroll/RAF
   const stateRef = useRef({
     active: false,
     p2: 0,
+    prevP2: 0,
     altitude: 0,
     width: 0,
     height: 0,
-    particles: [] as NoiseParticle[],
-    particleCount: 0,
+    parcels: [] as ConvectiveParcel[],
+    parcelCount: 0,
     rafId: 0,
     lastTime: 0,
+    elapsed: 0,
   });
 
-  // Reduced-motion static mode: plain opacity fade + single still frame of the escaped signal
+  // Reduced-motion static mode: plain opacity fade + single still frame (no RAF)
   useEffect(() => {
     if (!reducedMotion) return;
     const el = rootRef.current;
@@ -694,7 +730,7 @@ export const ReachEscapeField = forwardRef<
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let particles: NoiseParticle[] = [];
+    let parcels: ConvectiveParcel[] = [];
     let currentCount = 0;
 
     function renderStill() {
@@ -710,14 +746,25 @@ export const ReachEscapeField = forwardRef<
       canvas.height = Math.max(1, Math.floor(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const targetCount = w < 640 ? MOBILE_PARTICLE_COUNT : DESKTOP_PARTICLE_COUNT;
+      const targetCount = w < 640 ? MOBILE_PARCEL_COUNT : DESKTOP_PARCEL_COUNT;
       if (currentCount !== targetCount) {
-        particles = createNoiseParticles(targetCount);
+        parcels = createParcels(targetCount);
+        // Settle parcels below the still-frame ceiling at 0.46h
+        for (let step = 0; step < 30; step += 1) {
+          for (let i = 0; i < parcels.length; i += 1) {
+            stepParcel(parcels[i], 0.028, step * 0.028, 0.46, 0.048, 0.48);
+            if (parcels[i].y < 0.48) {
+              parcels[i].y = 0.5 + seeded01(parcels[i].seed + step) * 0.46;
+              parcels[i].cooled = 0.6;
+              resetTrailAtCurrent(parcels[i]);
+            }
+            recordTrailPoint(parcels[i]);
+          }
+        }
         currentCount = targetCount;
       }
 
-      // Draw still frame with the signal cleanly escaped out of the well
-      drawGravityWellScene(ctx, w, h, particles, 0.88, 1, 1);
+      drawReducedMotionStill(ctx, w, h, parcels);
     }
 
     const ro = new ResizeObserver(renderStill);
@@ -741,7 +788,7 @@ export const ReachEscapeField = forwardRef<
     };
   }, [reducedMotion]);
 
-  // Interactive Stage 02 canvas setup: pauses RAF completely whenever Stage 02 is off screen
+  // Interactive Stage 02 canvas loop: pauses RAF immediately when off screen or past storm ceiling
   const startLoopRef = useRef<(() => void) | null>(null);
   const stopLoopRef = useRef<(() => void) | null>(null);
 
@@ -769,10 +816,10 @@ export const ReachEscapeField = forwardRef<
       canvas.height = Math.max(1, Math.floor(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const targetCount = w < 640 ? MOBILE_PARTICLE_COUNT : DESKTOP_PARTICLE_COUNT;
-      if (st.particleCount !== targetCount) {
-        st.particles = createNoiseParticles(targetCount);
-        st.particleCount = targetCount;
+      const targetCount = w < 640 ? MOBILE_PARCEL_COUNT : DESKTOP_PARCEL_COUNT;
+      if (st.parcelCount !== targetCount) {
+        st.parcels = createParcels(targetCount);
+        st.parcelCount = targetCount;
       }
     }
 
@@ -785,7 +832,7 @@ export const ReachEscapeField = forwardRef<
 
     function renderStep(now: number) {
       const inView = interactionRef ? interactionRef.current.inView : true;
-      if (!st.active || !inView || document.hidden) {
+      if (!st.active || !inView || document.hidden || st.p2 >= ACTIVE_P2_CUTOFF) {
         st.rafId = 0;
         return;
       }
@@ -794,45 +841,59 @@ export const ReachEscapeField = forwardRef<
 
       const dt = st.lastTime > 0 ? Math.min(0.05, (now - st.lastTime) / 1000) : 0.016;
       st.lastTime = now;
+      st.elapsed += dt;
 
       if (st.width === 0 || st.height === 0) return;
 
-      // Advance bound elliptical orbits via real Newtonian gravity (2 Verlet substeps/frame)
-      const simDt = dt * 0.62;
-      const substeps = 2;
-      const subDt = simDt / substeps;
-      for (let i = 0; i < st.particles.length; i += 1) {
-        const p = st.particles[i];
-        for (let sub = 0; sub < substeps; sub += 1) {
-          stepNoiseParticle(p, subDt);
-        }
-        recordNoiseTrail(p);
+      const { capNorm, domeLift, partAmount } = computeCeilingState(st.p2, st.altitude);
+
+      // Apply scroll-linked vertical parallax cleanly from scroll delta
+      const dp2 = st.p2 - st.prevP2;
+      if (Math.abs(dp2) > 1e-5) {
+        applyScrollParallax(st.parcels, dp2, capNorm);
+        st.prevP2 = st.p2;
       }
 
-      const p2 = st.p2;
-      const altitude = st.altitude;
-      const enterFade = smoothstep01(0.0, 0.025, p2);
-      const wellOut =
-        (1 - smoothstep01(0.3, 0.4, p2)) * (1 - smoothstep01(0.18, 0.52, altitude));
-      const signalOut = 1 - smoothstep01(0.33, 0.41, p2);
+      // Advance Archimedes buoyancy + drag + inversion shear (2 substeps/frame)
+      const substeps = 2;
+      const subDt = dt / substeps;
+      for (let i = 0; i < st.parcels.length; i += 1) {
+        const p = st.parcels[i];
+        for (let sub = 0; sub < substeps; sub += 1) {
+          stepParcel(p, subDt, st.elapsed, capNorm, domeLift, partAmount);
+        }
+        recordTrailPoint(p);
 
-      // Map dark-phase scroll progress (0 .. 0.355) cleanly onto the physics escape trajectory
-      const scrollU = Math.max(0, Math.min(1, p2 / 0.355));
+        // Recycle fallen/exited parcels from lower storm only while below the ceiling
+        if (p.y > 1.12 || p.y < -0.14) {
+          if (capNorm < 0.76) {
+            spawnParcelFromBottom(p, p.seed + st.elapsed * 0.73 + i * 0.19);
+          }
+        }
+      }
 
-      drawGravityWellScene(
+      drawLiveConvectiveScene(
         ctx!,
         st.width,
         st.height,
-        st.particles,
-        scrollU,
-        enterFade * wellOut,
-        enterFade * signalOut,
+        st.parcels,
+        st.p2,
+        st.altitude,
+        st.elapsed,
       );
     }
 
     function startLoop() {
       const inView = interactionRef ? interactionRef.current.inView : true;
-      if (st.rafId !== 0 || !st.active || !inView || document.hidden) return;
+      if (
+        st.rafId !== 0 ||
+        !st.active ||
+        !inView ||
+        document.hidden ||
+        st.p2 >= ACTIVE_P2_CUTOFF
+      ) {
+        return;
+      }
       st.lastTime = performance.now();
       st.rafId = window.requestAnimationFrame(renderStep);
     }
@@ -843,7 +904,7 @@ export const ReachEscapeField = forwardRef<
     function handleVisibilityChange() {
       if (document.hidden) {
         stopLoop();
-      } else if (st.active) {
+      } else if (st.active && st.p2 < ACTIVE_P2_CUTOFF) {
         startLoop();
       }
     }
@@ -869,6 +930,7 @@ export const ReachEscapeField = forwardRef<
         const st = stateRef.current;
         st.active = false;
         st.p2 = 0;
+        st.prevP2 = 0;
         st.altitude = 0;
         stopLoopRef.current?.();
         if (rootRef.current) {
@@ -879,12 +941,15 @@ export const ReachEscapeField = forwardRef<
 
       function applyUpdate(active: boolean, p2Raw: number, altitudeRaw: number) {
         const st = stateRef.current;
-        const p2 = Math.max(0, Math.min(1, p2Raw));
-        const altitude = Math.max(0, Math.min(1, altitudeRaw));
+        const p2 = clamp01(p2Raw);
+        const altitude = clamp01(altitudeRaw);
         const inView = interactionRef ? interactionRef.current.inView : true;
-        // Stay active only while Stage 02's gravity-well / escape handoff phase is on screen
-        const shouldRun = active && inView && p2 < 0.425;
+        const shouldRun = active && inView && p2 < ACTIVE_P2_CUTOFF;
 
+        if (!st.active && shouldRun) {
+          // Avoid a giant parallax jump when re-entering Stage 02
+          st.prevP2 = p2;
+        }
         st.p2 = p2;
         st.altitude = altitude;
         st.active = shouldRun;
@@ -975,10 +1040,7 @@ export const ReachEscapeField = forwardRef<
       style={{ opacity: 0, visibility: 'hidden' }}
       className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
     >
-      <canvas
-        ref={canvasRef}
-        className="block h-full w-full"
-      />
+      <canvas ref={canvasRef} className="block h-full w-full" />
     </div>
   );
 });
