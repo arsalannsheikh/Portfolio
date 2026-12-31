@@ -475,6 +475,7 @@ const APACHE_FIELD_FRAGMENT = /* glsl */ `
 
 const CANDIDATE_TEAR_FRAGMENT = /* glsl */ `
   uniform float uProbe;
+  uniform float uRejected;
   uniform float uScanY;
   uniform float uExitFade;
   varying vec3 vViewNormal;
@@ -513,6 +514,9 @@ const CANDIDATE_TEAR_FRAGMENT = /* glsl */ `
         vec3(0.24, 0.68, 0.96) * spec * (0.65 + 0.45 * uProbe)) *
         lightFade;
 
+    // Rejected candidate: dims to dull grey once the signal passes it.
+    float lum = dot(col, vec3(0.333));
+    col = mix(col, vec3(lum) * 0.35, uRejected);
     gl_FragColor = vec4(col, fadeAlpha);
   }
 `;
@@ -2163,6 +2167,7 @@ export function ObsidianRock3D({
         fragmentShader: CANDIDATE_TEAR_FRAGMENT,
         uniforms: {
           uProbe: { value: 0 },
+          uRejected: { value: 0 },
           uScanY: { value: 0 },
           uExitFade: { value: 1 },
         },
@@ -4235,6 +4240,12 @@ export function ObsidianRock3D({
           const probe = s.reducedMotion ? 0 : Math.exp(-(dist * dist) / 4.2) * probeActive;
           const signedDz = (cn.group.position.z - ballPosVec.z) * 0.38;
           cn.mat.uniforms.uProbe.value = probe;
+          // Signal has passed this candidate: it was checked and rejected.
+          const passed = ballPosVec.z < cn.group.position.z - 1.5;
+          const target = passed ? 1 : 0;
+          const cur = cn.mat.uniforms.uRejected.value as number;
+          cn.mat.uniforms.uRejected.value =
+            cur + (target - cur) * (s.reducedMotion ? 1 : 0.06);
           cn.mat.uniforms.uScanY.value = Math.max(-1.0, Math.min(1.0, signedDz));
           cn.mat.uniforms.uExitFade.value = stage1ExitFade;
           cn.ringMat.opacity = probe * 0.76 * stage1ExitFade;
