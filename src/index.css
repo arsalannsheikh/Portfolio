@@ -222,30 +222,32 @@
   color: transparent;
 }
 
-/* Scroll Animation toggle (off by default): subtle glowing knob that
-   slowly breathes, hinting it can be turned on. No pushing, no pulsing pill. */
-@keyframes scrollAnimationKnobBreathe {
+/* Scroll Animation play button (off by default): warm glowing disc with a
+   slow breathing halo — an invitation, not an alarm. */
+@keyframes scrollAnimationPlayBreathe {
   0%,
   100% {
-    box-shadow: 0 0 5px var(--core-bloom), 0 0 10px -2px var(--core-bloom);
-    opacity: 0.82;
+    box-shadow: 0 0 6px var(--core-bloom), 0 0 14px -4px var(--core-bloom);
   }
   50% {
-    box-shadow: 0 0 8px var(--core-bloom-hot), 0 0 16px -2px var(--core-bloom);
-    opacity: 1;
+    box-shadow: 0 0 10px var(--core-bloom-hot), 0 0 22px -4px var(--core-bloom);
   }
 }
 
-.scroll-animation-knob {
+.scroll-animation-play {
   background: var(--accent-core);
-  animation: scrollAnimationKnobBreathe 3.2s ease-in-out infinite;
+  animation: scrollAnimationPlayBreathe 3.2s ease-in-out infinite;
+  transition: transform 200ms ease-out;
+}
+
+button:hover .scroll-animation-play {
+  transform: scale(1.08);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scroll-animation-knob {
+  .scroll-animation-play {
     animation: none;
-    opacity: 0.9;
-    box-shadow: 0 0 7px var(--core-bloom);
+    box-shadow: 0 0 8px var(--core-bloom);
   }
 }
 

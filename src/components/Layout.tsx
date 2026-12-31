@@ -179,52 +179,61 @@ export function Layout({ children }: LayoutProps) {
               aria-label={
                 stagesEnabled
                   ? 'Turn scroll animation off and go straight from the core to About'
-                  : 'Turn on scroll animation to see the animated journey as you scroll'
+                  : 'Watch the journey: turn on the animated scroll experience'
               }
               title={
                 stagesEnabled
                   ? 'Scroll animation on — click to turn off'
-                  : 'Turn on to scroll through the animated journey'
+                  : 'Watch the journey — then scroll'
               }
               className="glass-surface group relative inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-2.5 transition-all duration-300 hover:border-hairline-strong focus-visible:outline-2 sm:px-3.5"
             >
-              {/* Miniature gliding orbital capsule track */}
-              <span
-                aria-hidden="true"
-className="relative flex h-4 w-7 items-center rounded-full border border-white/14 bg-[#050914]/85 p-0.5 transition-colors duration-300"
-              >
-                <span
-                  className={`h-2.5 w-2.5 rounded-full transition-all duration-300 ${
-                    stagesEnabled ? '' : 'scroll-animation-knob'
-                  }`}
-                  style={{
-                    transform: stagesEnabled
-                      ? 'translate3d(11px, 0, 0)'
-                      : undefined,
-                    transitionTimingFunction: 'cubic-bezier(0.22, 1.28, 0.36, 1)',
-                    background: stagesEnabled
-                      ? 'var(--accent-core)'
-                      : undefined,
-                    boxShadow: stagesEnabled
-                      ? '0 0 10px var(--core-bloom-hot)'
-                      : undefined,
-                  }}
-                />
-              </span>
-
-              <span className="hidden font-mono text-[11px] tracking-[0.04em] text-ink-muted transition-colors group-hover:text-ink sm:inline">
-                Scroll Animation{' '}
-                <span className={stagesEnabled ? 'text-signal' : 'text-ink-faint'}>
-                  {stagesEnabled ? 'on' : 'off'}
-                </span>
-              </span>
-              <span
-                className={`font-mono text-[10px] tracking-[0.04em] sm:hidden ${
-                  stagesEnabled ? 'text-signal' : 'text-ink-faint'
-                }`}
-              >
-                Animate
-              </span>
+              {stagesEnabled ? (
+                <>
+                  {/* On: quiet switch showing the animation is active */}
+                  <span
+                    aria-hidden="true"
+                    className="relative flex h-4 w-7 items-center rounded-full border border-white/14 bg-[#050914]/85 p-0.5"
+                  >
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{
+                        transform: 'translate3d(11px, 0, 0)',
+                        background: 'var(--accent-core)',
+                        boxShadow: '0 0 10px var(--core-bloom-hot)',
+                      }}
+                    />
+                  </span>
+                  <span className="hidden font-mono text-[11px] tracking-[0.04em] text-ink-muted transition-colors group-hover:text-ink sm:inline">
+                    Scroll Animation <span className="text-signal">on</span>
+                  </span>
+                  <span className="font-mono text-[10px] tracking-[0.04em] text-signal sm:hidden">
+                    On
+                  </span>
+                </>
+              ) : (
+                <>
+                  {/* Off: play-button invitation, no explanation needed */}
+                  <span
+                    aria-hidden="true"
+                    className="scroll-animation-play relative flex h-5 w-5 items-center justify-center rounded-full"
+                  >
+                    <svg
+                      viewBox="0 0 10 12"
+                      className="ml-px h-2.5 w-2.5 fill-current text-[#0A0A0B]"
+                      aria-hidden="true"
+                    >
+                      <path d="M1 1.2v9.6c0 .8.9 1.3 1.6.9l7-4.8c.6-.4.6-1.4 0-1.8l-7-4.8C1.9-.1 1 .4 1 1.2Z" />
+                    </svg>
+                  </span>
+                  <span className="hidden text-[11px] font-medium tracking-[0.01em] text-ink transition-colors sm:inline">
+                    Watch the journey
+                  </span>
+                  <span className="text-[11px] font-medium tracking-[0.01em] text-ink sm:hidden">
+                    Journey
+                  </span>
+                </>
+              )}
             </button>
 
           </div>
