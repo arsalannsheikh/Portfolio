@@ -1650,6 +1650,87 @@ const TAIL_FRAGMENT = /* glsl */ `
   }
 `;
 
+const STAGE2_NOISE_TRAIL_VERTEX = /* glsl */ `
+  attribute float aAlong;
+  attribute float aCross;
+  attribute float aThermal;
+  varying float vAlong;
+  varying float vCross;
+  varying float vThermal;
+  varying float vViewDist;
+
+  void main() {
+    vAlong = aAlong;
+    vCross = aCross;
+    vThermal = aThermal;
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewDist = length(mvPos.xyz);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const STAGE2_NOISE_TRAIL_FRAGMENT = /* glsl */ `
+  uniform float uFade;
+  varying float vAlong;
+  varying float vCross;
+  varying float vThermal;
+  varying float vViewDist;
+
+  void main() {
+    float across = pow(max(0.0, 1.0 - abs(vCross)), 2.0);
+    float along = pow(max(0.0, vAlong), 1.45) * smoothstep(0.0, 0.08, vAlong);
+    float fog = exp(-vViewDist * 0.056) * smoothstep(0.7, 2.3, vViewDist);
+
+    // Strictly dimmer than the hero blue signal (0.32, 1.02, 1.55) so only the hero triggers strong bloom
+    vec3 colFall = vec3(0.032, 0.07, 0.15);
+    vec3 colStall = vec3(0.07, 0.16, 0.32);
+    vec3 colRise = vec3(0.11, 0.34, 0.66);
+
+    vec3 col = mix(colFall, colStall, smoothstep(0.0, 0.4, vThermal));
+    col = mix(col, colRise, smoothstep(0.4, 1.0, vThermal));
+
+    float alpha = across * along * fog * (0.3 + 0.56 * vThermal) * uFade;
+    gl_FragColor = vec4(col * alpha, alpha);
+  }
+`;
+
+const STAGE2_NOISE_HEAD_VERTEX = /* glsl */ `
+  attribute float aSize;
+  attribute float aThermal;
+  uniform float uPixelRatio;
+  varying float vThermal;
+  varying float vViewDist;
+
+  void main() {
+    vThermal = aThermal;
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewDist = length(mvPos.xyz);
+    gl_PointSize = clamp(aSize * uPixelRatio * (240.0 / max(1.2, -mvPos.z)), 2.5, 38.0);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const STAGE2_NOISE_HEAD_FRAGMENT = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform float uFade;
+  varying float vThermal;
+  varying float vViewDist;
+
+  void main() {
+    float mote = texture2D(uMap, gl_PointCoord).a;
+    float fog = exp(-vViewDist * 0.056) * smoothstep(0.7, 2.3, vViewDist);
+
+    vec3 colDim = vec3(0.075, 0.17, 0.34);
+    vec3 colRise = vec3(0.18, 0.48, 0.88);
+    vec3 col = mix(colDim, colRise, smoothstep(0.15, 0.9, vThermal));
+
+    // Falling downdrafts lose head glow and read as dim rain/static streaks
+    float alpha = mote * fog * smoothstep(0.1, 0.82, vThermal) * uFade * 0.82;
+    if (alpha < 0.002) discard;
+    gl_FragColor = vec4(col * alpha, alpha);
+  }
+`;
+
 export function ObsidianRock3D({
   palette,
   interactionRef,
@@ -2696,6 +2777,323 @@ export function ObsidianRock3D({
     const stage2Halo = new THREE.Sprite(stage2HaloMat);
     stage2Halo.scale.set(0.11, 0.11, 1);
     stage2SparkGroup.add(stage2Halo);
+
+    // 5g. 3D Volumetric Convective Buoyancy Noise Parcels (native inside the storm clouds, zero 2D overlay!)
+    const MAX_S2_NOISE = 72;
+    const MOBILE_S2_NOISE = 24;
+    const NOISE_TRAIL_PTS = 14;
+    const NOISE_SEGMENTS = NOISE_TRAIL_PTS - 1;
+
+    const stage2NoiseGroup = new THREE.Group();
+    stage2NoiseGroup.visible = false;
+    stage2WorldGroup.add(stage2NoiseGroup);
+
+    interface S2NoiseParcel {
+      x: number;
+      y: number;
+      z: number;
+      vx: number;
+      vy: number;
+      vz: number;
+      baseX: number;
+      baseZ: number;
+      floorY: number;
+      capY: number;
+      buoyancy: number;
+      drag: number;
+      shearX: number;
+      shearZ: number;
+      cooled: number;
+      size: number;
+      ribbonWidth: number;
+      seed: number;
+      trailX: Float32Array;
+      trailY: Float32Array;
+      trailZ: Float32Array;
+      trailHead: number;
+      trailCount: number;
+    }
+
+    function s2NoiseHash(seed: number): number {
+      const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    }
+
+    function s2ResetNoiseTrail(p: S2NoiseParcel) {
+      p.trailHead = 0;
+      p.trailCount = 1;
+      p.trailX[0] = p.x;
+      p.trailY[0] = p.y;
+      p.trailZ[0] = p.z;
+    }
+
+    function s2RecordNoiseTrail(p: S2NoiseParcel) {
+      p.trailHead = (p.trailHead + 1) % NOISE_TRAIL_PTS;
+      p.trailX[p.trailHead] = p.x;
+      p.trailY[p.trailHead] = p.y;
+      p.trailZ[p.trailHead] = p.z;
+      if (p.trailCount < NOISE_TRAIL_PTS) {
+        p.trailCount += 1;
+      }
+    }
+
+    function s2RespawnNoiseParcel(p: S2NoiseParcel, seedShift: number, startY?: number) {
+      const r1 = s2NoiseHash(p.seed + seedShift + 1.7);
+      const r2 = s2NoiseHash(p.seed + seedShift + 6.3);
+      const r3 = s2NoiseHash(p.seed + seedShift + 11.9);
+      const r4 = s2NoiseHash(p.seed + seedShift + 17.5);
+      p.x = p.baseX + (r1 - 0.5) * 0.55;
+      p.z = p.baseZ + (r2 - 0.5) * 0.7;
+      p.y = startY !== undefined ? startY : p.floorY + r3 * 0.65;
+      p.vx = (r2 - 0.5) * 0.22;
+      p.vy = 0.75 + r4 * 1.05;
+      p.vz = (r1 - 0.5) * 0.18;
+      p.cooled = 0;
+      s2ResetNoiseTrail(p);
+    }
+
+    function s2StepNoiseParcel(p: S2NoiseParcel, dt: number, elapsed: number) {
+      const distBelow = p.capY - p.y;
+      let ax = 0;
+      let ay = 0;
+      let az = 0;
+
+      // Below cap: positive Archimedes buoyancy lifts upward.
+      // Approaching/at cap: cold stable air cools the parcel, reverses buoyancy downward,
+      // and applies outward 3D wind shear along the inversion lid (anvil spread).
+      if (distBelow < 0.78) {
+        const capProx = Math.max(0, Math.min(1, (0.78 - distBelow) / 0.78));
+        p.cooled = Math.min(1, p.cooled + dt * (1.25 + capProx * 2.6));
+        const shearBand = Math.exp(-Math.pow((distBelow - 0.1) / 0.42, 2));
+        const shearMag = 0.45 * capProx + shearBand * 1.25;
+        ax += p.shearX * shearMag;
+        az += p.shearZ * shearMag;
+        if (distBelow < 0) {
+          ay -= 1.8 + -distBelow * 4.5;
+        }
+      } else if (p.cooled > 0) {
+        p.cooled = Math.min(1, p.cooled + dt * 0.32);
+      }
+
+      // Net buoyancy: upward when warm, downward downdraft/rain when cooled
+      const netBuoyancy = p.buoyancy * (1 - p.cooled * 1.48) - p.cooled * 1.35;
+      ay += netBuoyancy;
+
+      // Mild 3D atmospheric crosswind turbulence
+      ax +=
+        Math.sin(p.y * 1.8 + elapsed * 0.85 + p.seed) * 0.24 +
+        Math.cos(p.z * 0.65 - elapsed * 0.55 + p.seed * 1.3) * 0.12;
+      az += Math.sin(p.x * 1.4 + elapsed * 0.62 + p.seed * 0.9) * 0.16;
+
+      // Quadratic aerodynamic drag: F_d = -k * v * |v|
+      const speed = Math.hypot(p.vx, p.vy, p.vz);
+      ax -= p.drag * p.vx * speed;
+      ay -= p.drag * p.vy * speed;
+      az -= p.drag * p.vz * speed;
+
+      // Semi-implicit Euler
+      p.vx += ax * dt;
+      p.vy += ay * dt;
+      p.vz += az * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+    }
+
+    const stage2NoiseParcels: S2NoiseParcel[] = [];
+    for (let i = 0; i < MAX_S2_NOISE; i += 1) {
+      const seed = i * 9.317 + 4.11;
+      const isInnerSet = i < MOBILE_S2_NOISE;
+      const uFrac = isInnerSet
+        ? i / MOBILE_S2_NOISE
+        : (i - MOBILE_S2_NOISE) / (MAX_S2_NOISE - MOBILE_S2_NOISE);
+      const uZ = 0.02 + uFrac * 0.5 + (s2NoiseHash(seed + 1.2) - 0.5) * 0.03;
+      stage2Curve.getPointAt(Math.max(0.02, Math.min(0.55, uZ)), sampleTmp);
+
+      const side = i % 2 === 0 ? -1 : 1;
+      const dxMag = isInnerSet
+        ? 0.48 + s2NoiseHash(seed + 2.7) * 1.42
+        : 1.1 + s2NoiseHash(seed + 3.4) * 2.5;
+      const baseX = sampleTmp.x + side * dxMag;
+      const baseZ = sampleTmp.z + (s2NoiseHash(seed + 4.9) - 0.5) * 1.6;
+      const floorY = Math.min(-4.7, sampleTmp.y - 2.4);
+      const capY =
+        baseZ > -10.5
+          ? Math.min(-0.18, sampleTmp.y + 1.45 + s2NoiseHash(seed + 6.1) * 0.9)
+          : -0.25 + (s2NoiseHash(seed + 7.2) - 0.5) * 0.5;
+
+      const shearX = side * (0.95 + s2NoiseHash(seed + 8.3) * 0.9);
+      const shearZ = (s2NoiseHash(seed + 9.4) - 0.5) * 0.65;
+
+      const parcel: S2NoiseParcel = {
+        x: baseX,
+        y: floorY,
+        z: baseZ,
+        vx: 0,
+        vy: 1.0,
+        vz: 0,
+        baseX,
+        baseZ,
+        floorY,
+        capY,
+        buoyancy: 1.45 + s2NoiseHash(seed + 10.5) * 1.15,
+        drag: 0.55 + s2NoiseHash(seed + 12.1) * 0.45,
+        shearX,
+        shearZ,
+        cooled: 0,
+        size: isInnerSet
+          ? 0.28 + s2NoiseHash(seed + 14.2) * 0.16
+          : 0.3 + s2NoiseHash(seed + 14.2) * 0.18,
+        ribbonWidth: isInnerSet
+          ? 0.04 + s2NoiseHash(seed + 15.8) * 0.024
+          : 0.044 + s2NoiseHash(seed + 15.8) * 0.028,
+        seed,
+        trailX: new Float32Array(NOISE_TRAIL_PTS),
+        trailY: new Float32Array(NOISE_TRAIL_PTS),
+        trailZ: new Float32Array(NOISE_TRAIL_PTS),
+        trailHead: 0,
+        trailCount: 0,
+      };
+
+      const startY =
+        floorY + s2NoiseHash(seed + 18.6) * Math.max(0.8, capY - floorY - 0.25);
+      s2RespawnNoiseParcel(parcel, 0, startY);
+
+      // Deterministic warmup so frame 0 shows a natural mix of rising, stalling, shearing & falling streaks
+      const warmupSteps = 45 + Math.floor(s2NoiseHash(seed + 22.4) * 50);
+      for (let st = 0; st < warmupSteps; st += 1) {
+        s2StepNoiseParcel(parcel, 0.03, st * 0.03);
+        if (parcel.y < parcel.floorY - 0.35 && parcel.cooled > 0.35) {
+          s2RespawnNoiseParcel(parcel, st * 0.71);
+        }
+        if (st >= warmupSteps - NOISE_TRAIL_PTS) {
+          s2RecordNoiseTrail(parcel);
+        }
+      }
+      if (parcel.trailCount === 0) {
+        s2RecordNoiseTrail(parcel);
+      }
+
+      stage2NoiseParcels.push(parcel);
+    }
+
+    // Draw Call 1: Camera-facing 3D volumetric noise trail ribbons (preallocated, zero GC)
+    const trailVertCount = MAX_S2_NOISE * NOISE_TRAIL_PTS * 2;
+    const trailPosArr = new Float32Array(trailVertCount * 3);
+    const trailAlongArr = new Float32Array(trailVertCount);
+    const trailCrossArr = new Float32Array(trailVertCount);
+    const trailThermalArr = new Float32Array(trailVertCount);
+    const trailIdxArr = new Uint16Array(MAX_S2_NOISE * NOISE_SEGMENTS * 6);
+
+    for (let i = 0; i < MAX_S2_NOISE; i += 1) {
+      const vBase = i * NOISE_TRAIL_PTS * 2;
+      const idxBase = i * NOISE_SEGMENTS * 6;
+      for (let s = 0; s < NOISE_TRAIL_PTS; s += 1) {
+        const alongVal = s / NOISE_SEGMENTS;
+        const lv = vBase + s * 2;
+        const rv = lv + 1;
+        trailAlongArr[lv] = alongVal;
+        trailAlongArr[rv] = alongVal;
+        trailCrossArr[lv] = -1;
+        trailCrossArr[rv] = 1;
+      }
+      for (let s = 0; s < NOISE_SEGMENTS; s += 1) {
+        const v0 = vBase + s * 2;
+        const v1 = v0 + 1;
+        const v2 = v0 + 2;
+        const v3 = v0 + 3;
+        const o = idxBase + s * 6;
+        trailIdxArr[o] = v0;
+        trailIdxArr[o + 1] = v2;
+        trailIdxArr[o + 2] = v1;
+        trailIdxArr[o + 3] = v1;
+        trailIdxArr[o + 4] = v2;
+        trailIdxArr[o + 5] = v3;
+      }
+    }
+
+    const stage2NoiseTrailGeo = new THREE.BufferGeometry();
+    const s2TrailPosAttr = new THREE.BufferAttribute(trailPosArr, 3);
+    s2TrailPosAttr.setUsage(THREE.DynamicDrawUsage);
+    const s2TrailThermalAttr = new THREE.BufferAttribute(trailThermalArr, 1);
+    s2TrailThermalAttr.setUsage(THREE.DynamicDrawUsage);
+    stage2NoiseTrailGeo.setAttribute('position', s2TrailPosAttr);
+    stage2NoiseTrailGeo.setAttribute('aAlong', new THREE.BufferAttribute(trailAlongArr, 1));
+    stage2NoiseTrailGeo.setAttribute('aCross', new THREE.BufferAttribute(trailCrossArr, 1));
+    stage2NoiseTrailGeo.setAttribute('aThermal', s2TrailThermalAttr);
+    stage2NoiseTrailGeo.setIndex(new THREE.BufferAttribute(trailIdxArr, 1));
+    stage2Disposables.push(stage2NoiseTrailGeo);
+
+    const stage2NoiseTrailMat = new THREE.ShaderMaterial({
+      vertexShader: STAGE2_NOISE_TRAIL_VERTEX,
+      fragmentShader: STAGE2_NOISE_TRAIL_FRAGMENT,
+      uniforms: {
+        uFade: { value: 0 },
+      },
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+    });
+    stage2Mats.push(stage2NoiseTrailMat);
+
+    const stage2NoiseTrailMesh = new THREE.Mesh(
+      stage2NoiseTrailGeo,
+      stage2NoiseTrailMat,
+    );
+    stage2NoiseTrailMesh.renderOrder = 4;
+    stage2NoiseTrailMesh.frustumCulled = false;
+    stage2NoiseGroup.add(stage2NoiseTrailMesh);
+
+    // Draw Call 2: Soft perspective-attenuated noise head glow points
+    const headPosArr = new Float32Array(MAX_S2_NOISE * 3);
+    const headSizeArr = new Float32Array(MAX_S2_NOISE);
+    const headThermalArr = new Float32Array(MAX_S2_NOISE);
+    for (let i = 0; i < MAX_S2_NOISE; i += 1) {
+      headSizeArr[i] = stage2NoiseParcels[i].size;
+    }
+
+    const stage2NoiseHeadGeo = new THREE.BufferGeometry();
+    const s2HeadPosAttr = new THREE.BufferAttribute(headPosArr, 3);
+    s2HeadPosAttr.setUsage(THREE.DynamicDrawUsage);
+    const s2HeadThermalAttr = new THREE.BufferAttribute(headThermalArr, 1);
+    s2HeadThermalAttr.setUsage(THREE.DynamicDrawUsage);
+    stage2NoiseHeadGeo.setAttribute('position', s2HeadPosAttr);
+    stage2NoiseHeadGeo.setAttribute('aSize', new THREE.BufferAttribute(headSizeArr, 1));
+    stage2NoiseHeadGeo.setAttribute('aThermal', s2HeadThermalAttr);
+    stage2Disposables.push(stage2NoiseHeadGeo);
+
+    const stage2NoiseHeadMat = new THREE.ShaderMaterial({
+      vertexShader: STAGE2_NOISE_HEAD_VERTEX,
+      fragmentShader: STAGE2_NOISE_HEAD_FRAGMENT,
+      uniforms: {
+        uMap: { value: softMoteTex },
+        uFade: { value: 0 },
+        uPixelRatio: { value: renderer.getPixelRatio() },
+      },
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: true,
+    });
+    stage2Mats.push(stage2NoiseHeadMat);
+
+    const stage2NoiseHeadMesh = new THREE.Points(
+      stage2NoiseHeadGeo,
+      stage2NoiseHeadMat,
+    );
+    stage2NoiseHeadMesh.renderOrder = 5;
+    stage2NoiseHeadMesh.frustumCulled = false;
+    stage2NoiseGroup.add(stage2NoiseHeadMesh);
+
+    // Scratch vectors allocated once outside renderFrame for zero-GC ribbon billboarding
+    const s2NoisePt = new THREE.Vector3();
+    const s2NoisePrev = new THREE.Vector3();
+    const s2NoiseNext = new THREE.Vector3();
+    const s2NoiseTan = new THREE.Vector3();
+    const s2NoiseToCam = new THREE.Vector3();
+    const s2NoiseSide = new THREE.Vector3();
 
     // 6. NEW UNIVERSE — Stage 03: Convert (Option A: Sweeping Foreground-to-Ring Embrace, 1 Slow Scroll-Driven Turn, Warm Golden-Dusk Studio)
     const stage3WorldGroup = new THREE.Group();
@@ -4463,6 +4861,113 @@ export function ObsidianRock3D({
         stage2RibbonMat.uniforms.uFade.value = s2EnterFade * cloudExit;
         stage2RibbonMesh.visible =
           stage2RunT > 0.004 && s2EnterFade * cloudExit > 0.02;
+
+        // 3D Volumetric Convective Buoyancy Noise (lives natively inside the storm clouds)
+        const noiseActive = !s.reducedMotion && p2 < 0.58;
+        const noiseFade =
+          s2EnterFade * (1 - smoothstep(0.36, 0.54, p2)) * cloudExit;
+        stage2NoiseGroup.visible = noiseActive && noiseFade > 0.005;
+
+        if (stage2NoiseGroup.visible) {
+          const activeCount = isMobile ? MOBILE_S2_NOISE : MAX_S2_NOISE;
+          const substeps = 2;
+          const subDt = dt / substeps;
+          const camPos = camera.position;
+
+          for (let i = 0; i < activeCount; i += 1) {
+            const p = stage2NoiseParcels[i];
+            for (let sub = 0; sub < substeps; sub += 1) {
+              s2StepNoiseParcel(p, subDt, elapsedSec);
+            }
+            s2RecordNoiseTrail(p);
+
+            // Recycle cooled falling parcels back from lower storm only while below cloud ceiling
+            if (p.y < p.floorY - 0.35 && p.cooled > 0.35 && altitude < 0.55) {
+              s2RespawnNoiseParcel(p, elapsedSec * 0.67 + i * 0.31);
+            }
+
+            // Thermal factor: 1.0 rising warmly -> 0.4 stalling/shearing -> 0.0 cooled/falling
+            const thermal = Math.max(0, Math.min(1, 1 - p.cooled * 0.92));
+
+            // Update head point buffer
+            const hBase = i * 3;
+            headPosArr[hBase] = p.x;
+            headPosArr[hBase + 1] = p.y;
+            headPosArr[hBase + 2] = p.z;
+            headThermalArr[i] = thermal;
+
+            // Update camera-facing ribbon vertices (tail s=0 -> head s=NOISE_TRAIL_PTS-1)
+            const vBase = i * NOISE_TRAIL_PTS * 2;
+            const validCount = p.trailCount;
+            const oldestIdx =
+              (p.trailHead - (validCount - 1) + NOISE_TRAIL_PTS) % NOISE_TRAIL_PTS;
+
+            for (let sIdx = 0; sIdx < NOISE_TRAIL_PTS; sIdx += 1) {
+              const offsetFromTail = sIdx - (NOISE_TRAIL_PTS - validCount);
+              const rIdx =
+                offsetFromTail <= 0
+                  ? oldestIdx
+                  : (oldestIdx + offsetFromTail) % NOISE_TRAIL_PTS;
+              const px = p.trailX[rIdx];
+              const py = p.trailY[rIdx];
+              const pz = p.trailZ[rIdx];
+              s2NoisePt.set(px, py, pz);
+
+              const prevOffset = Math.max(0, offsetFromTail - 1);
+              const nextOffset = Math.min(validCount - 1, Math.max(0, offsetFromTail) + 1);
+              const prevR = (oldestIdx + prevOffset) % NOISE_TRAIL_PTS;
+              const nextR = (oldestIdx + nextOffset) % NOISE_TRAIL_PTS;
+              s2NoisePrev.set(p.trailX[prevR], p.trailY[prevR], p.trailZ[prevR]);
+              s2NoiseNext.set(p.trailX[nextR], p.trailY[nextR], p.trailZ[nextR]);
+
+              s2NoiseTan.subVectors(s2NoiseNext, s2NoisePrev);
+              if (s2NoiseTan.lengthSq() < 1e-6) {
+                s2NoiseTan.set(0, 1, 0);
+              } else {
+                s2NoiseTan.normalize();
+              }
+
+              s2NoiseToCam.subVectors(camPos, s2NoisePt);
+              if (s2NoiseToCam.lengthSq() < 1e-6) {
+                s2NoiseToCam.set(0, 0, 1);
+              } else {
+                s2NoiseToCam.normalize();
+              }
+
+              s2NoiseSide.crossVectors(s2NoiseTan, s2NoiseToCam);
+              if (s2NoiseSide.lengthSq() < 1e-6) {
+                s2NoiseSide.set(1, 0, 0);
+              } else {
+                s2NoiseSide.normalize();
+              }
+
+              const alongFrac = sIdx / NOISE_SEGMENTS;
+              const hw = p.ribbonWidth * (0.28 + 0.72 * alongFrac);
+              const vPtr = (vBase + sIdx * 2) * 3;
+              const thPtr = vBase + sIdx * 2;
+
+              trailPosArr[vPtr] = px - s2NoiseSide.x * hw;
+              trailPosArr[vPtr + 1] = py - s2NoiseSide.y * hw;
+              trailPosArr[vPtr + 2] = pz - s2NoiseSide.z * hw;
+              trailPosArr[vPtr + 3] = px + s2NoiseSide.x * hw;
+              trailPosArr[vPtr + 4] = py + s2NoiseSide.y * hw;
+              trailPosArr[vPtr + 5] = pz + s2NoiseSide.z * hw;
+
+              trailThermalArr[thPtr] = thermal;
+              trailThermalArr[thPtr + 1] = thermal;
+            }
+          }
+
+          stage2NoiseTrailGeo.setDrawRange(0, activeCount * NOISE_SEGMENTS * 6);
+          stage2NoiseHeadGeo.setDrawRange(0, activeCount);
+          s2TrailPosAttr.needsUpdate = true;
+          s2TrailThermalAttr.needsUpdate = true;
+          s2HeadPosAttr.needsUpdate = true;
+          s2HeadThermalAttr.needsUpdate = true;
+          stage2NoiseTrailMat.uniforms.uFade.value = noiseFade;
+          stage2NoiseHeadMat.uniforms.uFade.value = noiseFade;
+          stage2NoiseHeadMat.uniforms.uPixelRatio.value = renderer.getPixelRatio();
+        }
       }
 
       // Stage 03 Convert (v3 gyro-spinning dual golden timepiece rings, architectural reflection floor, 2 signals & smooth hesitating watch mechanism)

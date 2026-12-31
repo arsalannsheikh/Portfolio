@@ -18,7 +18,6 @@ import type { ConvertStageHandle } from './ConvertStage';
 import { GrowStage } from './GrowStage';
 import type { GrowStageHandle } from './GrowStage';
 import { ReachEscapeField } from './ReachEscapeField';
-import type { ReachEscapeFieldHandle } from './ReachEscapeField';
 import { SpaceStarfield } from './SpaceStarfield';
 import type { RouterInteractionState } from './SpaceStarfield';
 
@@ -239,7 +238,6 @@ export function SignalHero({ palette }: SignalHeroProps) {
   const marketMarkerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const marketLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const marketPillRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const reachEscapeRef = useRef<ReachEscapeFieldHandle>(null);
   const gatewayMarkerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const gatewayMsgRef = useRef<HTMLDivElement>(null);
   const gatewayTextRef = useRef<HTMLSpanElement>(null);
@@ -531,7 +529,6 @@ export function SignalHero({ palette }: SignalHeroProps) {
       for (const pEl of [arcEl, mobArcEl]) {
         if (pEl) pEl.style.opacity = '0';
       }
-      reachEscapeRef.current?.reset();
       gatewayMarkerRefs.current.forEach((el) => {
         if (el) el.style.opacity = '0';
       });
@@ -692,13 +689,6 @@ export function SignalHero({ palette }: SignalHeroProps) {
         if (stage2FillRef.current) {
           stage2FillRef.current.style.transform = `scaleX(${p2.toFixed(3)})`;
         }
-
-        reachEscapeRef.current?.update(
-          inStage2,
-          p2,
-          interactionRef.current.stage2Altitude ?? 0,
-        );
-
 
         gatewayMarkerRefs.current.forEach((markerEl, idx) => {
           if (!markerEl) return;
@@ -1052,14 +1042,6 @@ export function SignalHero({ palette }: SignalHeroProps) {
             </div>
           ))}
         </div>
-
-        {/* Stage 02 Reach — convective buoyancy & overshooting top replacing floating noise tags */}
-        {!reducedMotion && stagesEnabled ? (
-          <ReachEscapeField
-            ref={reachEscapeRef}
-            interactionRef={interactionRef}
-          />
-        ) : null}
 
         {/* Message inside the gateway glass */}
         <div
