@@ -516,7 +516,7 @@ const CANDIDATE_TEAR_FRAGMENT = /* glsl */ `
 
     // Rejected candidate: dims to dull grey once the signal passes it.
     float lum = dot(col, vec3(0.333));
-    col = mix(col, vec3(lum) * 0.35, uRejected);
+    col = mix(col, vec3(0.045, 0.05, 0.055) + vec3(lum) * 0.25, uRejected * 0.9);
     gl_FragColor = vec4(col, fadeAlpha);
   }
 `;
