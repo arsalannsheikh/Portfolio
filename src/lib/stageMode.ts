@@ -46,6 +46,13 @@ export const stageMode = {
     return enabled;
   },
 
+  // Enable stages without toggle's landing logic (caller handles position).
+  enableForJourney(): void {
+    if (enabled) return;
+    enabled = true;
+    listeners.forEach((fn) => fn(enabled));
+  },
+
   subscribe(fn: Listener): () => void {
     listeners.add(fn);
     return () => {
@@ -247,7 +254,7 @@ export const journeyPlayer = {
       // the core underneath, then play. Enabling first would yank the page.
       transitionJump(
         () => {
-          stageMode.toggle();
+          stageMode.enableForJourney();
           window.scrollTo({ top: 0, behavior: 'instant' });
         },
         () => window.setTimeout(begin, 150),
