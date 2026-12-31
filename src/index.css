@@ -222,68 +222,30 @@
   color: transparent;
 }
 
-/* Scroll Animation toggle (off by default): the knob glows and keeps
-   nudging toward "on" so visitors notice they can opt in. */
-@keyframes scrollAnimationPulse {
+/* Scroll Animation toggle (off by default): subtle glowing knob that
+   slowly breathes, hinting it can be turned on. No pushing, no pulsing pill. */
+@keyframes scrollAnimationKnobBreathe {
   0%,
   100% {
-    box-shadow: 0 0 0 0 var(--core-bloom), 0 0 14px -2px var(--core-bloom);
+    box-shadow: 0 0 5px var(--core-bloom), 0 0 10px -2px var(--core-bloom);
+    opacity: 0.82;
   }
   50% {
-    box-shadow: 0 0 0 6px transparent, 0 0 22px 0 var(--core-bloom);
-  }
-}
-
-.scroll-animation-attention {
-  animation: scrollAnimationPulse 2.2s ease-out infinite;
-  border-color: var(--border-hairline-strong, rgba(148, 163, 184, 0.35));
-}
-
-/* Track lights up on the "on" side, like energy waiting to flow. */
-@keyframes scrollAnimationTrackGlow {
-  0%,
-  100% {
-    box-shadow: inset -6px 0 8px -4px var(--core-bloom);
-  }
-  50% {
-    box-shadow: inset -10px 0 12px -3px var(--core-bloom-hot);
-  }
-}
-
-.scroll-animation-track {
-  animation: scrollAnimationTrackGlow 1.8s ease-in-out infinite;
-}
-
-/* Knob: glowing, repeatedly pushing right toward "on", then easing back. */
-@keyframes scrollAnimationKnobPush {
-  0%,
-  55%,
-  100% {
-    transform: translate3d(0, 0, 0);
-    background: var(--accent-core);
-    box-shadow: 0 0 8px var(--core-bloom-hot), 0 0 16px var(--core-bloom);
-  }
-  25%,
-  40% {
-    transform: translate3d(7px, 0, 0);
-    background: var(--accent-core);
-    box-shadow: 0 0 12px var(--core-bloom-hot), 0 0 26px var(--core-bloom);
+    box-shadow: 0 0 8px var(--core-bloom-hot), 0 0 16px -2px var(--core-bloom);
+    opacity: 1;
   }
 }
 
 .scroll-animation-knob {
-  animation: scrollAnimationKnobPush 1.8s cubic-bezier(0.22, 1.28, 0.36, 1) infinite;
+  background: var(--accent-core);
+  animation: scrollAnimationKnobBreathe 3.2s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scroll-animation-attention,
-  .scroll-animation-track,
   .scroll-animation-knob {
     animation: none;
-  }
-  .scroll-animation-knob {
-    background: var(--accent-core);
-    box-shadow: 0 0 10px var(--core-bloom-hot);
+    opacity: 0.9;
+    box-shadow: 0 0 7px var(--core-bloom);
   }
 }
 
