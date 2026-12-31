@@ -807,11 +807,14 @@ export function SignalHero({ palette }: SignalHeroProps) {
           const op = fadeIn * fadeOut * maxOp * stormP2Gate * stormAltGate;
           el.style.opacity = op.toFixed(3);
           el.style.visibility = op > 0.004 ? 'visible' : 'hidden';
-          const tx = chip.driftX * life;
+          const tx = chip.driftX * life * 2.2;
           const ty = -10 + chip.sinkY * life;
           const sc =
-            chip.tier === 'near' ? 1 - life * 0.05 : 0.94 - life * 0.06;
+            chip.tier === 'near' ? 1 + life * 0.14 : 0.94 + life * 0.1;
           el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`;
+          // Kinetic dissolve: letters spread and blur into the storm.
+          el.style.letterSpacing = `${(0.18 + life * 0.55).toFixed(3)}em`;
+          el.style.filter = `blur(${(life * life * 7).toFixed(2)}px)`;
         });
 
         gatewayMarkerRefs.current.forEach((markerEl, idx) => {
@@ -1145,7 +1148,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
           ))}
         </div>
 
-        {/* Stage 02 Storm Noise chips — muted outreach static sinking into the dark clouds */}
+        {/* Stage 02 kinetic noise type — ghost words dissolving in the storm */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-20"
@@ -1156,27 +1159,14 @@ export function SignalHero({ palette }: SignalHeroProps) {
               ref={(el) => {
                 stormNoiseRefs.current[idx] = el;
               }}
-              style={{ opacity: 0 }}
-              className={`${chip.mobileShow ? 'inline-flex' : 'hidden sm:inline-flex'} absolute items-center gap-1.5 whitespace-nowrap rounded-md border ${
+              style={{ opacity: 0, letterSpacing: '0.18em' }}
+              className={`${chip.mobileShow ? 'block' : 'hidden sm:block'} absolute whitespace-nowrap font-light uppercase ${
                 chip.tier === 'near'
-                  ? 'border-slate-200/28 bg-[#050812]/80 px-3 py-1.5 text-xs font-medium text-slate-100 shadow-[0_8px_24px_rgba(0,0,0,0.55)]'
-                  : 'border-slate-300/20 bg-[#050812]/68 px-2.5 py-1 text-[11px] text-slate-200/85'
+                  ? 'text-base text-white/85 sm:text-2xl'
+                  : 'text-sm text-white/55 sm:text-lg'
               } ${chip.posClass}`}
             >
-              <svg
-                viewBox="0 0 12 12"
-                className="h-2.5 w-2.5 shrink-0 text-slate-400/55"
-                aria-hidden="true"
-              >
-                <path
-                  d="M2.5 2.5l7 7M9.5 2.5l-7 7"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span>{chip.label}</span>
+              {chip.label}
             </div>
           ))}
         </div>
