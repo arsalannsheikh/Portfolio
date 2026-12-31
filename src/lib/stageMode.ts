@@ -7,6 +7,25 @@ type Listener = (stagesEnabled: boolean) => void;
 let enabled = false;
 const listeners = new Set<Listener>();
 
+
+// Short fade so skipping the journey feels like a scene change, not a jump cut.
+function fadeJumpTo(top: number): void {
+  const veil = document.createElement('div');
+  veil.style.cssText =
+    'position:fixed;inset:0;background:#05070d;opacity:0;pointer-events:none;z-index:9999;transition:opacity 240ms ease';
+  document.body.appendChild(veil);
+  requestAnimationFrame(() => {
+    veil.style.opacity = '1';
+    window.setTimeout(() => {
+      window.scrollTo({ top, behavior: 'instant' });
+      ScrollTrigger.refresh();
+      ScrollTrigger.update();
+      veil.style.opacity = '0';
+      window.setTimeout(() => veil.remove(), 280);
+    }, 250);
+  });
+}
+
 export const stageMode = {
   isEnabled(): boolean {
     return enabled;
@@ -54,8 +73,8 @@ export const stageMode = {
             behavior: 'instant',
           });
         } else if (!enabled && prevScrollY > vh * 0.5) {
-          // Turning off mid-journey = skip the film, land on About instantly.
-          window.scrollTo({ top: nextAboutTop, behavior: 'instant' });
+          // Turning off mid-journey = skip the film, fade into About.
+          fadeJumpTo(nextAboutTop);
         } else {
           window.scrollTo({ top: 0, behavior: 'instant' });
         }
