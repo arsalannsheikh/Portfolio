@@ -189,23 +189,6 @@ const STORM_NOISE_CHIPS = [
 ] as const;
 
 
-function wavePath(amp: number, freq: number, phase: number, y0: number): string {
-  const pts: string[] = [];
-  for (let x = 0; x <= 1000; x += 25) {
-    const y =
-      y0 +
-      amp * Math.sin(freq * (x / 1000) * Math.PI * 2 + phase) +
-      amp * 0.4 * Math.sin(freq * 2.7 * (x / 1000) * Math.PI * 2 + phase * 2);
-    pts.push(`${x},${y.toFixed(1)}`);
-  }
-  return `M${pts.join(' L')}`;
-}
-
-const NOISE_WAVES = Array.from({ length: 14 }, (_, i) =>
-  wavePath(18 + (i % 5) * 14, 2 + (i % 6), i * 1.37, 110 + i * 40),
-);
-const SIGNAL_WAVE = wavePath(24, 1.5, 0, 380);
-
 const GATEWAY_CALLOUTS = [
   {
     id: 'trigger-timing',
@@ -347,8 +330,6 @@ export function SignalHero({ palette }: SignalHeroProps) {
   const marketLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const marketPillRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const stormNoiseRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const waveRefs = useRef<(SVGPathElement | null)[]>([]);
-  const signalWaveRef = useRef<SVGPathElement>(null);
   const gatewayMarkerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const gatewayLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const gatewayPillRefs = useRef<(HTMLSpanElement | null)[]>([]);
@@ -827,33 +808,13 @@ export function SignalHero({ palette }: SignalHeroProps) {
           const op = fadeIn * fadeOut * maxOp * stormP2Gate * stormAltGate;
           el.style.opacity = op.toFixed(3);
           el.style.visibility = op > 0.004 ? 'visible' : 'hidden';
-          const tx = chip.driftX * life * 2.2;
+          const tx = chip.driftX * life;
           const ty = -10 + chip.sinkY * life;
           const sc =
-            chip.tier === 'near' ? 1 + life * 0.14 : 0.94 + life * 0.1;
+            chip.tier === 'near' ? 1 - life * 0.05 : 0.94 - life * 0.06;
           el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`;
-          // Kinetic dissolve: letters spread and blur into the storm.
-          el.style.letterSpacing = `${(0.18 + life * 0.55).toFixed(3)}em`;
-          el.style.filter = `blur(${(life * life * 7).toFixed(2)}px)`;
         });
 
-
-        // Interference waveforms: chaos fades, one clean signal emerges.
-        waveRefs.current.forEach((el, idx) => {
-          if (!el) return;
-          const fade = inStage2
-            ? (1 - smoothstep01(0.10 + idx * 0.008, 0.30, p2)) * stormAltGate
-            : 0;
-          el.style.opacity = (fade * 0.5).toFixed(3);
-          el.style.transform = `translateY(${((p2 * (idx % 2 ? -30 : 30))).toFixed(1)}px)`;
-        });
-        if (signalWaveRef.current) {
-          const emerge = inStage2
-            ? smoothstep01(0.08, 0.26, p2) * (1 - smoothstep01(0.30, 0.38, p2))
-            : 0;
-          signalWaveRef.current.style.opacity = emerge.toFixed(3);
-          signalWaveRef.current.style.strokeDashoffset = `${(1400 * (1 - smoothstep01(0.08, 0.30, p2))).toFixed(0)}`;
-        }
 
         gatewayMarkerRefs.current.forEach((markerEl, idx) => {
           if (!markerEl) return;
@@ -1186,31 +1147,40 @@ export function SignalHero({ palette }: SignalHeroProps) {
           ))}
         </div>
 
-        {/* Stage 02 interference waveforms — chaos resolving into one signal */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20">
-          <svg viewBox="0 0 1000 760" preserveAspectRatio="none" className="h-full w-full">
-            {NOISE_WAVES.map((d, idx) => (
-              <path
-                key={idx}
-                ref={(el) => { waveRefs.current[idx] = el; }}
-                d={d}
-                fill="none"
-                stroke="rgba(148,184,255,0.55)"
-                strokeWidth="1.2"
-                style={{ opacity: 0 }}
-              />
-            ))}
-            <path
-              ref={signalWaveRef}
-              d={SIGNAL_WAVE}
-              fill="none"
-              stroke="rgba(125,211,252,0.95)"
-              strokeWidth="2.4"
-              strokeDasharray="1400"
-              strokeDashoffset="1400"
-              style={{ opacity: 0, filter: 'drop-shadow(0 0 10px rgba(56,189,248,0.8))' }}
-            />
-          </svg>
+        {/* Stage 02 Storm Noise chips — muted outreach static sinking into the dark clouds */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-20"
+        >
+          {STORM_NOISE_CHIPS.map((chip, idx) => (
+            <div
+              key={chip.id}
+              ref={(el) => {
+                stormNoiseRefs.current[idx] = el;
+              }}
+              style={{ opacity: 0 }}
+              className={`${chip.mobileShow ? 'inline-flex' : 'hidden sm:inline-flex'} absolute items-center gap-1.5 whitespace-nowrap rounded-md border ${
+                chip.tier === 'near'
+                  ? 'border-slate-200/28 bg-[#050812]/80 px-3 py-1.5 text-xs font-medium text-slate-100 shadow-[0_8px_24px_rgba(0,0,0,0.55)]'
+                  : 'border-slate-300/20 bg-[#050812]/68 px-2.5 py-1 text-[11px] text-slate-200/85'
+              } ${chip.posClass}`}
+            >
+              <svg
+                viewBox="0 0 12 12"
+                className="h-2.5 w-2.5 shrink-0 text-slate-400/55"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2.5 2.5l7 7M9.5 2.5l-7 7"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <span>{chip.label}</span>
+            </div>
+          ))}
         </div>
 
         {/* Clean architectural leader-line callouts anchored to the Glowing Glass Gateway bevels */}
