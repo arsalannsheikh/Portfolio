@@ -60,40 +60,40 @@ const REACH_STAGE = {
 
 const MARKET_CALLOUTS = [
   {
-    id: 'icp-fit',
-    label: 'ICP Fit',
-    side: 'left' as const,
-    posClass:
-      'right-[calc(50%+48px)] top-[calc(50%-10svh)] sm:right-[calc(50%+19.5svh)]',
-    startP: 0.575,
-    endP: 0.636,
-  },
-  {
-    id: 'buying-window',
-    label: 'Buying Window',
+    id: 'wrong-market',
+    label: '✕ Wrong market',
     side: 'right' as const,
     posClass:
       'left-[calc(50%+48px)] top-[calc(50%-6svh)] sm:left-[calc(50%+19.5svh)]',
-    startP: 0.634,
-    endP: 0.696,
+    startP: 0.26,
+    endP: 0.345,
   },
   {
-    id: 'intent-signals',
-    label: 'Intent Signals',
+    id: 'no-window',
+    label: '✕ No buying window',
     side: 'left' as const,
     posClass:
-      'right-[calc(50%+50px)] top-[calc(50%+6svh)] sm:right-[calc(50%+20svh)]',
-    startP: 0.694,
-    endP: 0.756,
+      'right-[calc(50%+48px)] top-[calc(50%-10svh)] sm:right-[calc(50%+19.5svh)]',
+    startP: 0.355,
+    endP: 0.44,
   },
   {
-    id: 'qualified-accounts',
-    label: 'Qualified Accounts',
+    id: 'no-intent',
+    label: '✕ No intent signals',
     side: 'right' as const,
     posClass:
       'left-[calc(50%+48px)] top-[calc(50%+11svh)] sm:left-[calc(50%+19.5svh)]',
-    startP: 0.754,
-    endP: 0.814,
+    startP: 0.45,
+    endP: 0.535,
+  },
+  {
+    id: 'qualified-accounts',
+    label: '✓ Qualified accounts',
+    side: 'right' as const,
+    posClass:
+      'left-[calc(50%+48px)] top-[calc(50%+11svh)] sm:left-[calc(50%+19.5svh)]',
+    startP: 0.60,
+    endP: 0.80,
   },
 ] as const;
 

@@ -1881,12 +1881,6 @@ export function ObsidianRock3D({
         rot: [-0.18, 0.92, 0.16],
         ringRot: [1.12, 0.32, 0.26],
       },
-      {
-        pos: new THREE.Vector3(-3.62, -0.76, -55.9),
-        scale: 0.84,
-        rot: [0.15, 1.88, -0.2],
-        ringRot: [-1.1, -0.24, 0.3],
-      },
     ] as const;
 
     // 3a. Far-Horizon Volumetric Deep Aurora Sky Plane (placed 160 units ahead — STRICTLY BEHIND all rocks so ZERO rocks look transparent!)
@@ -1964,7 +1958,6 @@ export function ObsidianRock3D({
       new THREE.Vector3(3.12, -0.34, -19.2), // Swings wide RIGHT to graze Candidate Rock 1 (z=-18.9)
       new THREE.Vector3(-3.26, 0.48, -31.8), // Swings wide LEFT to graze Candidate Rock 2 (z=-31.5)
       new THREE.Vector3(3.18, 0.56, -44.2),  // Swings wide RIGHT to graze Candidate Rock 3 (z=-43.9)
-      new THREE.Vector3(-2.48, -0.46, -56.2),// Swings wide LEFT to graze Candidate Rock 4 (z=-55.9)
       new THREE.Vector3(-1.65, -0.32, -64.4),// Smooth tangent lead-in onto the Hero Target's orbital ring
     ];
 
@@ -2074,7 +2067,7 @@ export function ObsidianRock3D({
       depthTest: true,
     });
 
-    const tearCount = 138;
+    const tearCount = 18;
     const tearsInstanced = new THREE.InstancedMesh(
       apacheFieldGeo,
       apacheFieldMat,
