@@ -44,21 +44,24 @@ export const stageMode = {
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         ScrollTrigger.refresh();
+        const nextAboutEl = document.getElementById('about');
+        const nextAboutTop = nextAboutEl
+          ? nextAboutEl.getBoundingClientRect().top + window.scrollY
+          : 0;
         if (wasPastJourney) {
-          const nextAboutEl = document.getElementById('about');
-          if (nextAboutEl) {
-            const nextAboutTop =
-              nextAboutEl.getBoundingClientRect().top + window.scrollY;
-            window.scrollTo({
-              top: Math.max(0, nextAboutTop + offsetFromAbout),
-              behavior: 'instant',
-            });
-          }
+          window.scrollTo({
+            top: Math.max(0, nextAboutTop + offsetFromAbout),
+            behavior: 'instant',
+          });
+        } else if (!enabled && prevScrollY > vh * 0.5) {
+          // Turning off mid-journey = skip the film, land on About instantly.
+          window.scrollTo({ top: nextAboutTop, behavior: 'instant' });
         } else {
-          // Hero or mid-journey: always restart cleanly at the top.
           window.scrollTo({ top: 0, behavior: 'instant' });
         }
+        ScrollTrigger.refresh();
         ScrollTrigger.update();
+        window.dispatchEvent(new Event('resize'));
       });
     });
   },
@@ -166,6 +169,9 @@ export const journeyPlayer = {
       // Let React mount the stage spacer and GSAP re-bind first.
       window.setTimeout(begin, 420);
     } else if (journeyState === 'paused') {
+      begin();
+    } else if (window.scrollY > window.innerHeight * 0.5 && window.scrollY < journeyTargetY() - 4) {
+      // Already inside the journey: continue from here, don't restart.
       begin();
     } else {
       window.scrollTo({ top: 0, behavior: 'instant' });
