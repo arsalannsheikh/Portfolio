@@ -20,47 +20,47 @@ export const stageMode = {
   },
 
   toggle(): void {
-    const aboutEl =
-      typeof document !== 'undefined' ? document.getElementById('about') : null;
-    const prevScrollY = typeof window !== 'undefined' ? window.scrollY : 0;
-    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    if (typeof window === 'undefined') {
+      enabled = !enabled;
+      listeners.forEach((fn) => fn(enabled));
+      return;
+    }
+    const vh = window.innerHeight;
+    const prevScrollY = window.scrollY;
+    const aboutEl = document.getElementById('about');
     const prevAboutTop = aboutEl
       ? aboutEl.getBoundingClientRect().top + prevScrollY
       : Infinity;
-
-    const wasInOrPastAbout = prevScrollY >= prevAboutTop - 48;
+    // Only "past the journey" if About is actually on/above screen.
+    const wasPastJourney = prevScrollY >= prevAboutTop - vh * 0.5;
     const offsetFromAbout = prevScrollY - prevAboutTop;
-    const wasInside3DStages =
-      enabled && !wasInOrPastAbout && prevScrollY > vh * 0.35;
 
     enabled = !enabled;
     listeners.forEach((fn) => fn(enabled));
 
-    if (typeof window !== 'undefined') {
-      // Wait 2 animation frames so React unmounts/mounts the stage spacer & GSAP re-binds triggers
+    // Wait 2 frames so React mounts/unmounts the stage spacer, then land
+    // deterministically. No smooth scrolling here: animated jumps through
+    // a 2460vh spacer look like the film fast-forwarding.
+    window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          ScrollTrigger.refresh();
+        ScrollTrigger.refresh();
+        if (wasPastJourney) {
           const nextAboutEl = document.getElementById('about');
-          if (wasInOrPastAbout && nextAboutEl) {
+          if (nextAboutEl) {
             const nextAboutTop =
               nextAboutEl.getBoundingClientRect().top + window.scrollY;
             window.scrollTo({
               top: Math.max(0, nextAboutTop + offsetFromAbout),
               behavior: 'instant',
             });
-            ScrollTrigger.update();
-          } else if (wasInside3DStages && nextAboutEl) {
-            window.scrollTo({ top: 0, behavior: 'instant' });
-            ScrollTrigger.update();
-            nextAboutEl.scrollIntoView({ behavior: 'smooth' });
-          } else if (prevScrollY <= vh * 0.35) {
-            window.scrollTo({ top: 0, behavior: 'instant' });
-            ScrollTrigger.update();
           }
-        });
+        } else {
+          // Hero or mid-journey: always restart cleanly at the top.
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        }
+        ScrollTrigger.update();
       });
-    }
+    });
   },
 };
 
