@@ -4441,11 +4441,12 @@ export function ObsidianRock3D({
         sunbeamMat.uniforms.uAltitude.value = altitude;
         sunbeamMat.uniforms.uSceneFade.value = gatewayReveal;
 
-        // Hero signal spark & plasma ribbon visible continuously through the parting Glass Gateway!
+        // Hero signal spark & plasma ribbon hand off cleanly as the escaping signal enters the orange breakthrough!
         stage2SparkGroup.position.copy(stage2SparkVec);
+        const s2EscapeHandoff = s.reducedMotion ? 1 : smoothstep(0.3, 0.37, p2);
         const s2DotAlpha = s.reducedMotion
           ? 1
-          : s2EnterFade * (1 - smoothstep(0.92, 0.985, p2));
+          : s2EnterFade * s2EscapeHandoff * (1 - smoothstep(0.92, 0.985, p2));
         stage2SparkGroup.visible = s2DotAlpha > 0.005;
         stage2CoreMat.color.setRGB(
           0.32 + altitude * 1.02,
@@ -4460,9 +4461,9 @@ export function ObsidianRock3D({
         stage2RibbonMat.uniforms.uTip.value = stage2RunT;
         stage2RibbonMat.uniforms.uWarmth.value = altitude * 0.92;
         stage2RibbonMat.uniforms.uTime.value = elapsedSec;
-        stage2RibbonMat.uniforms.uFade.value = s2EnterFade * cloudExit;
-        stage2RibbonMesh.visible =
-          stage2RunT > 0.004 && s2EnterFade * cloudExit > 0.02;
+        const s2RibbonAlpha = s2EnterFade * s2EscapeHandoff * cloudExit;
+        stage2RibbonMat.uniforms.uFade.value = s2RibbonAlpha;
+        stage2RibbonMesh.visible = stage2RunT > 0.004 && s2RibbonAlpha > 0.02;
       }
 
       // Stage 03 Convert (v3 gyro-spinning dual golden timepiece rings, architectural reflection floor, 2 signals & smooth hesitating watch mechanism)

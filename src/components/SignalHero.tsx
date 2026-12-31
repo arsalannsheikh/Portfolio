@@ -17,6 +17,8 @@ import { ConvertStage } from './ConvertStage';
 import type { ConvertStageHandle } from './ConvertStage';
 import { GrowStage } from './GrowStage';
 import type { GrowStageHandle } from './GrowStage';
+import { ReachEscapeField } from './ReachEscapeField';
+import type { ReachEscapeFieldHandle } from './ReachEscapeField';
 import { SpaceStarfield } from './SpaceStarfield';
 import type { RouterInteractionState } from './SpaceStarfield';
 
@@ -96,98 +98,6 @@ const MARKET_CALLOUTS = [
     endP: 0.814,
   },
 ] as const;
-
-const STORM_NOISE_CHIPS = [
-  {
-    id: 'cold-blast',
-    label: 'Cold Blast',
-    tier: 'near' as const,
-    posClass: 'left-[7%] top-[24svh] sm:left-[12%]',
-    startP: 0.004,
-    endP: 0.280,
-    driftX: -10,
-    sinkY: 34,
-    mobileShow: true,
-  },
-  {
-    id: 'spray-pray',
-    label: 'Spray & Pray',
-    tier: 'near' as const,
-    posClass: 'right-[7%] top-[22svh] sm:right-[13%]',
-    startP: 0.008,
-    endP: 0.288,
-    driftX: 12,
-    sinkY: 38,
-    mobileShow: true,
-  },
-  {
-    id: 'generic-template',
-    label: 'Generic Template',
-    tier: 'far' as const,
-    posClass: 'left-[14%] top-[38svh] sm:left-[19%]',
-    startP: 0.015,
-    endP: 0.295,
-    driftX: -8,
-    sinkY: 28,
-    mobileShow: false,
-  },
-  {
-    id: 'wrong-timing',
-    label: 'Wrong Timing',
-    tier: 'near' as const,
-    posClass: 'right-[9%] top-[39svh] sm:right-[17%]',
-    startP: 0.022,
-    endP: 0.302,
-    driftX: 10,
-    sinkY: 36,
-    mobileShow: true,
-  },
-  {
-    id: 'unsegmented-list',
-    label: 'Unsegmented List',
-    tier: 'near' as const,
-    posClass: 'left-[6%] top-[51svh] sm:left-[11%]',
-    startP: 0.028,
-    endP: 0.308,
-    driftX: -12,
-    sinkY: 34,
-    mobileShow: true,
-  },
-  {
-    id: 'mass-followup',
-    label: 'Mass Follow-Up',
-    tier: 'far' as const,
-    posClass: 'right-[12%] top-[54svh] sm:right-[20%]',
-    startP: 0.034,
-    endP: 0.314,
-    driftX: 9,
-    sinkY: 30,
-    mobileShow: false,
-  },
-  {
-    id: 'stale-intent',
-    label: 'Stale Intent',
-    tier: 'far' as const,
-    posClass: 'left-[17%] top-[29svh] sm:left-[23%]',
-    startP: 0.04,
-    endP: 0.318,
-    driftX: -7,
-    sinkY: 26,
-    mobileShow: false,
-  },
-  {
-    id: 'inbox-clutter',
-    label: 'Inbox Clutter',
-    tier: 'near' as const,
-    posClass: 'right-[8%] top-[64svh] sm:right-[12%]',
-    startP: 0.046,
-    endP: 0.322,
-    driftX: 11,
-    sinkY: 34,
-    mobileShow: true,
-  },
-] as const;
-
 
 const GATEWAY_CALLOUTS = [
   {
@@ -329,7 +239,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
   const marketMarkerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const marketLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const marketPillRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const stormNoiseRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const reachEscapeRef = useRef<ReachEscapeFieldHandle>(null);
   const gatewayMarkerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const gatewayMsgRef = useRef<HTMLDivElement>(null);
   const gatewayTextRef = useRef<HTMLSpanElement>(null);
@@ -621,12 +531,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
       for (const pEl of [arcEl, mobArcEl]) {
         if (pEl) pEl.style.opacity = '0';
       }
-      stormNoiseRefs.current.forEach((el) => {
-        if (el) {
-          el.style.opacity = '0';
-          el.style.visibility = 'hidden';
-        }
-      });
+      reachEscapeRef.current?.reset();
       gatewayMarkerRefs.current.forEach((el) => {
         if (el) el.style.opacity = '0';
       });
@@ -788,35 +693,11 @@ export function SignalHero({ palette }: SignalHeroProps) {
           stage2FillRef.current.style.transform = `scaleX(${p2.toFixed(3)})`;
         }
 
-        const stormP2Gate = 1 - smoothstep01(0.275, 0.322, p2);
-        const stormAltGate =
-          1 - smoothstep01(0.04, 0.14, interactionRef.current.stage2Altitude ?? 0);
-        stormNoiseRefs.current.forEach((el, idx) => {
-          if (!el) return;
-          if (!inStage2) {
-            el.style.opacity = '0';
-            el.style.visibility = 'hidden';
-            return;
-          }
-          const chip = STORM_NOISE_CHIPS[idx];
-          if (!chip) return;
-          const life = Math.max(
-            0,
-            Math.min(1, (p2 - chip.startP) / (chip.endP - chip.startP)),
-          );
-          const fadeIn = Math.max(0, Math.min(1, (p2 - chip.startP) / 0.03));
-          const fadeOut =
-            1 - Math.max(0, Math.min(1, (p2 - (chip.endP - 0.055)) / 0.055));
-          const maxOp = chip.tier === 'near' ? 0.96 : 0.72;
-          const op = fadeIn * fadeOut * maxOp * stormP2Gate * stormAltGate;
-          el.style.opacity = op.toFixed(3);
-          el.style.visibility = op > 0.004 ? 'visible' : 'hidden';
-          const tx = chip.driftX * life;
-          const ty = -10 + chip.sinkY * life;
-          const sc =
-            chip.tier === 'near' ? 1 - life * 0.05 : 0.94 - life * 0.06;
-          el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`;
-        });
+        reachEscapeRef.current?.update(
+          inStage2,
+          p2,
+          interactionRef.current.stage2Altitude ?? 0,
+        );
 
 
         gatewayMarkerRefs.current.forEach((markerEl, idx) => {
@@ -1172,41 +1053,13 @@ export function SignalHero({ palette }: SignalHeroProps) {
           ))}
         </div>
 
-        {/* Stage 02 Storm Noise chips — muted outreach static sinking into the dark clouds */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-20"
-        >
-          {STORM_NOISE_CHIPS.map((chip, idx) => (
-            <div
-              key={chip.id}
-              ref={(el) => {
-                stormNoiseRefs.current[idx] = el;
-              }}
-              style={{ opacity: 0 }}
-              className={`${chip.mobileShow ? 'inline-flex' : 'hidden sm:inline-flex'} absolute items-center gap-1.5 whitespace-nowrap rounded-md border ${
-                chip.tier === 'near'
-                  ? 'border-slate-200/28 bg-[#050812]/80 px-3 py-1.5 text-xs font-medium text-slate-100 shadow-[0_8px_24px_rgba(0,0,0,0.55)]'
-                  : 'border-slate-300/20 bg-[#050812]/68 px-2.5 py-1 text-[11px] text-slate-200/85'
-              } ${chip.posClass}`}
-            >
-              <svg
-                viewBox="0 0 12 12"
-                className="h-2.5 w-2.5 shrink-0 text-slate-400/55"
-                aria-hidden="true"
-              >
-                <path
-                  d="M2.5 2.5l7 7M9.5 2.5l-7 7"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span>{chip.label}</span>
-            </div>
-          ))}
-        </div>
+        {/* Stage 02 Reach — escape-velocity gravity well replacing floating noise tags */}
+        {!reducedMotion && stagesEnabled ? (
+          <ReachEscapeField
+            ref={reachEscapeRef}
+            interactionRef={interactionRef}
+          />
+        ) : null}
 
         {/* Message inside the gateway glass */}
         <div
@@ -1363,6 +1216,9 @@ export function SignalHero({ palette }: SignalHeroProps) {
           />
         </svg>
       </section>
+
+      {/* Reduced-motion static Stage 02 Reach with escaped signal and simple fade reveal */}
+      {reducedMotion && stagesEnabled ? <ReachEscapeField reducedMotion /> : null}
 
       {/* Reduced-motion static Stage 03 Convert with simple fade reveal */}
       {reducedMotion && stagesEnabled ? <ConvertStage reducedMotion /> : null}
