@@ -22,8 +22,8 @@ function transitionJump(jump: () => void, after?: () => void): void {
   const veil = document.createElement('div');
   veil.style.cssText =
     'position:fixed;inset:0;z-index:9998;pointer-events:none;opacity:0;' +
-    'background:rgba(5,7,13,0.45);backdrop-filter:blur(14px) saturate(1.2);' +
-    '-webkit-backdrop-filter:blur(14px) saturate(1.2);transition:opacity 320ms ease';
+    'background:rgba(5,7,13,0.55);backdrop-filter:blur(18px) saturate(1.2);' +
+    '-webkit-backdrop-filter:blur(14px) saturate(1.2);transition:opacity 450ms ease';
   document.body.appendChild(veil);
   requestAnimationFrame(() => {
     veil.style.opacity = '1';
@@ -35,9 +35,9 @@ function transitionJump(jump: () => void, after?: () => void): void {
           veil.remove();
           transitionBusy = false;
           after?.();
-        }, 340);
+        }, 470);
       }, 60);
-    }, 330);
+    }, 460);
   });
 }
 
@@ -104,8 +104,12 @@ export const stageMode = {
           ? nextAboutEl.getBoundingClientRect().top + window.scrollY
           : 0;
         if (wasPastJourney) {
+          // Near About (journey just finished): land cleanly below header,
+          // not clipped at the hero/About boundary.
+          const landingOffset =
+            !enabled && offsetFromAbout < 36 ? 36 : offsetFromAbout;
           window.scrollTo({
-            top: Math.max(0, nextAboutTop + offsetFromAbout),
+            top: Math.max(0, nextAboutTop + landingOffset),
             behavior: 'instant',
           });
         } else if (!enabled && prevScrollY > vh * 0.5) {

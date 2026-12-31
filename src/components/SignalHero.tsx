@@ -613,6 +613,10 @@ export function SignalHero({ palette }: SignalHeroProps) {
       marketMarkerRefs.current.forEach((el) => {
         if (el) el.style.opacity = '0';
       });
+      // Clear the hero->About seam arc; direct mode redraws it on scroll.
+      for (const pEl of [arcEl, mobArcEl]) {
+        if (pEl) pEl.style.opacity = '0';
+      }
       stormNoiseRefs.current.forEach((el) => {
         if (el) {
           el.style.opacity = '0';
