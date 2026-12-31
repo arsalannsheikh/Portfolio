@@ -32,7 +32,7 @@ const CONVERT_COPY = {
   support: 'Clear answers remove doubt and lock in a time to talk.',
   us: 'Us',
   buyer: 'Buyer',
-  hesitation: 'Buyer Hesitation',
+  thoughts: ['Is this worth it?', 'Wrong time?'],
 } as const;
 
 const CONVERT_CALLOUTS = [
@@ -79,7 +79,7 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
     const rootRef = useRef<HTMLDivElement>(null);
     const usTagRef = useRef<HTMLDivElement>(null);
     const buyerTagRef = useRef<HTMLDivElement>(null);
-    const hesitationTagRef = useRef<HTMLDivElement>(null);
+    const thoughtRefs = useRef<(HTMLDivElement | null)[]>([]);
     const markerRefs = useRef<(HTMLDivElement | null)[]>([]);
     const lineRefs = useRef<(HTMLSpanElement | null)[]>([]);
     const pillRefs = useRef<(HTMLSpanElement | null)[]>([]);
@@ -121,11 +121,7 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           if (progressFillRef.current) {
             progressFillRef.current.style.transform = 'scaleX(0)';
           }
-          for (const el of [
-            usTagRef.current,
-            buyerTagRef.current,
-            hesitationTagRef.current,
-          ]) {
+          for (const el of [usTagRef.current, buyerTagRef.current]) {
             if (el) {
               el.style.opacity = '0';
               el.style.visibility = 'hidden';
@@ -133,6 +129,12 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           }
           markerRefs.current.forEach((el) => {
             if (el) el.style.opacity = '0';
+          });
+          thoughtRefs.current.forEach((el) => {
+            if (el) {
+              el.style.opacity = '0';
+              el.style.visibility = 'hidden';
+            }
           });
         }
 
@@ -174,16 +176,24 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
             buyerTagRef.current.style.transform = `translate3d(${(-tagShift).toFixed(1)}px, 0, 0)`;
           }
 
-          // Beat 2 muted label centered directly beneath the outer golden timepiece ring while Buyer pauses & hands hesitate
-          const hesIn = smoothstep01(0.22, 0.27, p3);
-          const hesOut = smoothstep01(0.42, 0.46, p3);
-          const hesOp = hesIn * (1 - hesOut);
-          if (hesitationTagRef.current) {
-            hesitationTagRef.current.style.opacity = hesOp.toFixed(3);
-            hesitationTagRef.current.style.visibility =
-              hesOp > 0.005 ? 'visible' : 'hidden';
-            hesitationTagRef.current.style.transform = `translate3d(-50%, 0, 0) scale(${(0.96 + 0.04 * hesIn + 0.05 * hesOut).toFixed(3)})`;
-          }
+          // Beat 2: Buyer's doubts surface as thought bubbles while it recoils,
+          // then dissolve as the reply clears them (no "hesitation" label).
+          const THOUGHT_WINDOWS: [number, number][] = [
+            [0.235, 0.335],
+            [0.345, 0.445],
+          ];
+          thoughtRefs.current.forEach((el, idx) => {
+            if (!el) return;
+            const win = THOUGHT_WINDOWS[idx];
+            if (!win) return;
+            const tIn = smoothstep01(win[0], win[0] + 0.035, p3);
+            const tOut = smoothstep01(win[1] - 0.035, win[1], p3);
+            const tOp = tIn * (1 - tOut);
+            el.style.opacity = tOp.toFixed(3);
+            el.style.visibility = tOp > 0.005 ? 'visible' : 'hidden';
+            const rise = (1 - tIn) * 10 - tOut * 14;
+            el.style.transform = `translate3d(0, ${rise.toFixed(1)}px, 0) scale(${(0.94 + 0.06 * tIn).toFixed(3)})`;
+          });
 
           // Beat 3 architectural leader-line callouts anchored onto the aligned 3D outer crystal ring
           markerRefs.current.forEach((markerEl, idx) => {
@@ -320,19 +330,27 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           </span>
         </div>
 
-        {/* Beat 2: Quiet frosted label centered beneath the outer golden timepiece ring */}
-        <div
-          ref={hesitationTagRef}
-          aria-hidden="true"
-          style={{
-            opacity: 0,
-            visibility: 'hidden',
-            transform: 'translate3d(-50%, 0, 0)',
-          }}
-          className="pointer-events-none absolute left-1/2 top-[calc(50%+14.5svh)] inline-flex items-center whitespace-nowrap rounded-full border border-amber-400/22 bg-[#120D0B]/74 px-3 py-1 text-[11px] font-normal text-amber-100/72 shadow-[0_8px_22px_rgba(0,0,0,0.5)] backdrop-blur-md sm:top-[calc(50%+28.5svh)]"
-        >
-          {CONVERT_COPY.hesitation}
-        </div>
+        {/* Beat 2: Buyer thought bubbles, anchored near the Buyer station */}
+        {CONVERT_COPY.thoughts.map((thought, idx) => (
+          <div
+            key={thought}
+            ref={(el) => {
+              thoughtRefs.current[idx] = el;
+            }}
+            aria-hidden="true"
+            style={{ opacity: 0, visibility: 'hidden' }}
+            className="pointer-events-none absolute left-[calc(50%+58px)] top-[calc(50%+11svh)] sm:left-[calc(50%+26svh)] sm:top-[calc(50%+19svh)]"
+          >
+            <span className="relative inline-flex items-center gap-2 whitespace-nowrap rounded-2xl rounded-bl-md border border-white/14 bg-[#0B0D14]/78 px-3 py-1.5 text-[11px] font-normal italic text-white/85 shadow-[0_8px_22px_rgba(0,0,0,0.5)] backdrop-blur-md sm:text-xs">
+              {thought}
+              <span className="convert-typing-dots" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+            </span>
+          </div>
+        ))}
 
         {/* Beat 3: Architectural leader-line callouts anchored onto the aligned 3D crystal timepiece ring */}
         <div

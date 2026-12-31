@@ -4520,9 +4520,16 @@ export function ObsidianRock3D({
         const closeT = easeInOutCubic(smoothstep(0.44, 0.56, effP3));
         const hesHoldMask =
           smoothstep(0.21, 0.25, effP3) * (1 - smoothstep(0.41, 0.45, effP3));
-        const buyerHesBreath = s.reducedMotion
+        // Buyer hesitation you can feel: it pushes toward the ring, recoils,
+        // trembles, tries again weaker — until the reply clears the doubt.
+        const hesAttempt = s.reducedMotion
           ? 0
-          : -0.018 * (0.5 + 0.5 * Math.sin(elapsedSec * 1.1)) * hesHoldMask;
+          : Math.pow(0.5 + 0.5 * Math.sin(elapsedSec * 1.35), 2.2);
+        const hesTremble = s.reducedMotion
+          ? 0
+          : Math.sin(elapsedSec * 11.0) * 0.0045 * hesAttempt;
+        const buyerHesBreath =
+          (-0.052 * hesAttempt + hesTremble) * hesHoldMask;
 
         const usTip = Math.min(
           1,
@@ -4563,13 +4570,17 @@ export function ObsidianRock3D({
         buyerCurve.getPointAt(buyerTip, s3BuyerSparkVec);
         buyerSparkGroup.position.copy(s3BuyerSparkVec);
         buyerSparkGroup.visible = sparkHandoff > 0.006;
+        // While hesitating the Buyer cools and dims; it warms back as doubt clears.
+        const buyerDim = hesHoldMask * (0.45 + 0.35 * hesAttempt);
         buyerCoreMat.color.setRGB(
-          1.28 + 0.14 * clearProg,
-          1.18 - 0.22 * clearProg,
-          1.04 - 0.60 * clearProg,
+          (1.28 + 0.14 * clearProg) * (1 - 0.38 * buyerDim),
+          (1.18 - 0.22 * clearProg) * (1 - 0.30 * buyerDim),
+          (1.04 - 0.60 * clearProg) * (1 - 0.08 * buyerDim),
         );
-        buyerCoreMat.opacity = sparkHandoff;
-        buyerHaloMat.opacity = sparkHandoff * 0.58;
+        buyerCoreMat.opacity = sparkHandoff * (1 - 0.35 * buyerDim);
+        buyerHaloMat.opacity =
+          sparkHandoff * 0.58 * (1 - 0.55 * buyerDim) *
+          (s.reducedMotion ? 1 : 0.88 + 0.12 * Math.sin(elapsedSec * 9.0) * hesHoldMask);
 
         // 3 tip-to-tip orbital rim reply pulses (NO floating 3rd orb!)
         for (let i = 0; i < exchangeArcs.length; i += 1) {
@@ -4637,8 +4648,16 @@ export function ObsidianRock3D({
         const dialPartFade = (1 - smoothstep(0.81, 0.90, effP3)) * s3Vis;
         const reachWave = 0.5 + 0.5 * Math.sin(elapsedSec * 1.05 - 0.5);
         const pausePull = 0.64 - 0.46 * Math.pow(reachWave, 1.5);
-        const hourHesOffset = pausePull * hesAmp;
-        const minHesOffset = (-0.78 + 0.56 * Math.pow(reachWave, 1.4)) * hesAmp;
+        // Clock stutter: hands tick toward the time, slip back, tremble —
+        // time itself is undecided until the doubt clears.
+        const tickSlip = s.reducedMotion
+          ? 0
+          : (Math.pow(0.5 + 0.5 * Math.sin(elapsedSec * 1.35 + 0.6), 3.0) * -0.16 +
+              Math.sin(elapsedSec * 13.0) * 0.012) *
+            hesHoldMask;
+        const hourHesOffset = pausePull * hesAmp + tickSlip * 0.55;
+        const minHesOffset =
+          (-0.78 + 0.56 * Math.pow(reachWave, 1.4)) * hesAmp + tickSlip;
 
         hourHandGroup.rotation.z = -Math.PI / 3 + hourHesOffset;
         minuteHandGroup.rotation.z = minHesOffset;
