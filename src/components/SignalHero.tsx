@@ -1054,7 +1054,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
           ))}
         </div>
 
-        {/* Dark-frosted optical signal-lock card inside the lower half of the gateway glass */}
+        {/* Etched-in-glass signal resonance readout inside the lower half of the gateway arch */}
         <div
           ref={gatewayMsgRef}
           aria-hidden="true"
@@ -1062,35 +1062,34 @@ export function SignalHero({ palette }: SignalHeroProps) {
             opacity: 0,
             transform: 'translate(-50%, -50%) scale(0.96)',
             transformOrigin: 'center center',
+            textShadow: '0 1px 12px rgba(255, 246, 224, 0.55)',
           }}
-          className="pointer-events-none absolute left-1/2 top-[56.5%] z-20 w-[178px] sm:w-[218px]"
+          className="pointer-events-none absolute left-1/2 top-[57.5%] z-20 w-[184px] text-center sm:w-[228px]"
         >
-          <div className="rounded-2xl border border-amber-200/30 bg-[#070B14]/82 px-3 py-2.5 text-left shadow-[0_18px_42px_rgba(4,7,16,0.58),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-md sm:px-3.5 sm:py-3">
-            <div className="flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.08em] text-sky-200/90 sm:text-[9.5px] sm:tracking-[0.13em]">
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-300 shadow-[0_0_8px_rgba(125,211,252,0.95)]" />
-              <span className="whitespace-nowrap">SIGNAL · DACH EXPANSION</span>
-            </div>
-            <p className="mt-1.5 min-h-[2.75em] text-[11px] font-normal leading-[1.38] text-slate-100 sm:text-[12.5px]">
-              <span ref={gatewayTextRef} />
-              <span
-                ref={gatewayCaretRef}
-                style={{ opacity: 0 }}
-                className="ml-0.5 inline-block h-[0.95em] w-[1.5px] translate-y-[2px] animate-pulse bg-sky-200/80 transition-opacity duration-150"
-              />
-            </p>
-            <div
-              ref={gatewayReplyRef}
+          <div className="inline-flex items-center justify-center gap-1.5 font-mono text-[8.5px] font-medium uppercase tracking-[0.14em] text-[#5B3208]/80 sm:text-[9.5px] sm:tracking-[0.18em]">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(56,189,248,0.85)]" />
+            <span className="whitespace-nowrap">DACH EXPANSION</span>
+          </div>
+
+          <p className="mt-2 min-h-[2.8em] text-[12px] font-normal leading-[1.45] tracking-[-0.01em] text-[#2A1503] sm:text-[13.5px]">
+            <span ref={gatewayTextRef} />
+            <span
+              ref={gatewayCaretRef}
               style={{ opacity: 0 }}
-              className="mt-2 flex items-center justify-between border-t border-white/12 pt-2"
-            >
-              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-medium text-amber-100 sm:text-[11.5px]">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.95)]" />
-                Reply received
-              </span>
-              <span className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-amber-300/90">
-                02 → 03
-              </span>
-            </div>
+              className="ml-0.5 inline-block h-[0.95em] w-[1.5px] translate-y-[2px] animate-pulse bg-[#3B2006]/70 transition-opacity duration-150"
+            />
+          </p>
+
+          <div
+            ref={gatewayReplyRef}
+            style={{ opacity: 0 }}
+            className="mt-3 flex flex-col items-center gap-2"
+          >
+            <span className="h-px w-10 bg-gradient-to-r from-transparent via-[#5B3208]/35 to-transparent" />
+            <span className="inline-flex items-center gap-1.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.15em] text-[#3B2006]/90 sm:text-[10.5px]">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-600 shadow-[0_0_8px_rgba(16,185,129,0.75)]" />
+              Reply received
+            </span>
           </div>
         </div>
 

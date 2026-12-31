@@ -1062,17 +1062,17 @@ const GATEWAY_VEIL_FRAGMENT = /* glsl */ `
     float innerBorder = exp(d * 7.2);
     float centerDist = length(p * vec2(0.85, 0.55));
 
-    // Gentle upward liquid-light caustics + double harmonic resonance ripple centered behind the Us <-> Buyer duet
+    // Gentle upward liquid-light caustics + delicate double harmonic resonance ripple behind the Us <-> Buyer duet
     float flow = sin(p.y * 3.6 - uTime * 1.5 + sin(p.x * 3.2 + uTime * 0.9) * 0.6) * 0.5 + 0.5;
-    float ripCenterDist = length((p - vec2(0.0, 0.62)) * vec2(0.95, 0.72));
-    float ripRadiusA = uRipple * 1.75;
-    float ripDA = (ripCenterDist - ripRadiusA) / 0.12;
-    float ripEchoU = max(0.0, (uRipple - 0.18) / 0.82);
-    float ripRadiusB = ripEchoU * 1.45;
-    float ripDB = (ripCenterDist - ripRadiusB) / 0.1;
+    float ripCenterDist = length((p - vec2(0.0, 0.56)) * vec2(0.95, 0.72));
+    float ripRadiusA = uRipple * 1.7;
+    float ripDA = (ripCenterDist - ripRadiusA) / 0.085;
+    float ripEchoU = max(0.0, (uRipple - 0.2) / 0.8);
+    float ripRadiusB = ripEchoU * 1.38;
+    float ripDB = (ripCenterDist - ripRadiusB) / 0.075;
     float ripRing =
       exp(-(ripDA * ripDA)) * sin(uRipple * 3.1415926) +
-      0.55 * exp(-(ripDB * ripDB)) * sin(ripEchoU * 3.1415926) * step(0.01, uRipple);
+      0.45 * exp(-(ripDB * ripDB)) * sin(ripEchoU * 3.1415926) * step(0.01, uRipple);
 
     float openRadius = uPassOpen * 1.95;
     float openMask = smoothstep(openRadius - 0.18, openRadius + 0.16, centerDist);
@@ -1086,11 +1086,11 @@ const GATEWAY_VEIL_FRAGMENT = /* glsl */ `
     vec3 col =
       (mix(warmGold * 0.14, apricotGlow * 0.24, flow) * (0.30 + 0.45 * uActivate) +
         mix(warmGold, signalIce, 0.36) * innerBorder * (0.34 + 0.48 * uActivate) +
-        mix(apricotGlow, signalIce, 0.48) * ripRing * 0.78) *
+        mix(apricotGlow, signalIce, 0.45) * ripRing * 0.46) *
         openMask +
       apricotGlow * partRim * 0.55;
 
-    float veilAlpha = clamp((0.07 + innerBorder * 0.38 + uActivate * 0.10 + ripRing * 0.38) * openMask + partRim * 0.38, 0.0, 0.78) * uSceneFade;
+    float veilAlpha = clamp((0.07 + innerBorder * 0.38 + uActivate * 0.10 + ripRing * 0.24) * openMask + partRim * 0.38, 0.0, 0.76) * uSceneFade;
     gl_FragColor = vec4(col, veilAlpha);
   }
 `;
@@ -2921,7 +2921,7 @@ export function ObsidianRock3D({
 
     // 5h. Act 3: Inside Glass Gateway — Us (cool cyan) arrives, harmonic bridge arcs across, dormant Buyer wakes (warm gold)
     const gatewayDuetGroup = new THREE.Group();
-    gatewayDuetGroup.position.set(0, 0.72, 0.06);
+    gatewayDuetGroup.position.set(0, 0.58, 0.06);
     gatewayDuetGroup.visible = false;
     gatewayGroup.add(gatewayDuetGroup);
 
