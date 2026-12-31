@@ -104,7 +104,7 @@ const STORM_NOISE_CHIPS = [
     tier: 'near' as const,
     posClass: 'left-[7%] top-[24svh] sm:left-[12%]',
     startP: 0.004,
-    endP: 0.19,
+    endP: 0.280,
     driftX: -10,
     sinkY: 34,
     mobileShow: true,
@@ -115,7 +115,7 @@ const STORM_NOISE_CHIPS = [
     tier: 'near' as const,
     posClass: 'right-[7%] top-[22svh] sm:right-[13%]',
     startP: 0.008,
-    endP: 0.198,
+    endP: 0.288,
     driftX: 12,
     sinkY: 38,
     mobileShow: true,
@@ -126,7 +126,7 @@ const STORM_NOISE_CHIPS = [
     tier: 'far' as const,
     posClass: 'left-[14%] top-[38svh] sm:left-[19%]',
     startP: 0.015,
-    endP: 0.205,
+    endP: 0.295,
     driftX: -8,
     sinkY: 28,
     mobileShow: false,
@@ -137,7 +137,7 @@ const STORM_NOISE_CHIPS = [
     tier: 'near' as const,
     posClass: 'right-[9%] top-[39svh] sm:right-[17%]',
     startP: 0.022,
-    endP: 0.212,
+    endP: 0.302,
     driftX: 10,
     sinkY: 36,
     mobileShow: true,
@@ -148,7 +148,7 @@ const STORM_NOISE_CHIPS = [
     tier: 'near' as const,
     posClass: 'left-[6%] top-[51svh] sm:left-[11%]',
     startP: 0.028,
-    endP: 0.218,
+    endP: 0.308,
     driftX: -12,
     sinkY: 34,
     mobileShow: true,
@@ -159,7 +159,7 @@ const STORM_NOISE_CHIPS = [
     tier: 'far' as const,
     posClass: 'right-[12%] top-[54svh] sm:right-[20%]',
     startP: 0.034,
-    endP: 0.224,
+    endP: 0.314,
     driftX: 9,
     sinkY: 30,
     mobileShow: false,
@@ -170,7 +170,7 @@ const STORM_NOISE_CHIPS = [
     tier: 'far' as const,
     posClass: 'left-[17%] top-[29svh] sm:left-[23%]',
     startP: 0.04,
-    endP: 0.228,
+    endP: 0.318,
     driftX: -7,
     sinkY: 26,
     mobileShow: false,
@@ -181,7 +181,7 @@ const STORM_NOISE_CHIPS = [
     tier: 'near' as const,
     posClass: 'right-[8%] top-[64svh] sm:right-[12%]',
     startP: 0.046,
-    endP: 0.232,
+    endP: 0.322,
     driftX: 11,
     sinkY: 34,
     mobileShow: true,
@@ -784,7 +784,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
           stage2FillRef.current.style.transform = `scaleX(${p2.toFixed(3)})`;
         }
 
-        const stormP2Gate = 1 - smoothstep01(0.185, 0.232, p2);
+        const stormP2Gate = 1 - smoothstep01(0.275, 0.322, p2);
         const stormAltGate =
           1 - smoothstep01(0.04, 0.14, interactionRef.current.stage2Altitude ?? 0);
         stormNoiseRefs.current.forEach((el, idx) => {
@@ -803,7 +803,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
           const fadeIn = Math.max(0, Math.min(1, (p2 - chip.startP) / 0.03));
           const fadeOut =
             1 - Math.max(0, Math.min(1, (p2 - (chip.endP - 0.055)) / 0.055));
-          const maxOp = chip.tier === 'near' ? 0.74 : 0.48;
+          const maxOp = chip.tier === 'near' ? 0.96 : 0.72;
           const op = fadeIn * fadeOut * maxOp * stormP2Gate * stormAltGate;
           el.style.opacity = op.toFixed(3);
           el.style.visibility = op > 0.004 ? 'visible' : 'hidden';
@@ -1159,8 +1159,8 @@ export function SignalHero({ palette }: SignalHeroProps) {
               style={{ opacity: 0 }}
               className={`${chip.mobileShow ? 'inline-flex' : 'hidden sm:inline-flex'} absolute items-center gap-1.5 whitespace-nowrap rounded-md border ${
                 chip.tier === 'near'
-                  ? 'border-slate-300/14 bg-[#050812]/62 px-2.5 py-1 text-[11px] text-slate-300/75 shadow-[0_6px_18px_rgba(0,0,0,0.45)]'
-                  : 'border-slate-400/10 bg-[#050812]/44 px-2 py-0.5 text-[10px] text-slate-400/62'
+                  ? 'border-slate-200/28 bg-[#050812]/80 px-3 py-1.5 text-xs font-medium text-slate-100 shadow-[0_8px_24px_rgba(0,0,0,0.55)]'
+                  : 'border-slate-300/20 bg-[#050812]/68 px-2.5 py-1 text-[11px] text-slate-200/85'
               } ${chip.posClass}`}
             >
               <svg
