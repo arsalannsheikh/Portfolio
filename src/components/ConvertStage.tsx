@@ -168,6 +168,8 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           }
 
           // Beat 1 & 2 fixed architectural leader-line callouts anchored onto Us (10:30) and Buyer (4:00) orbital stations
+          const hesMask =
+            smoothstep01(0.20, 0.26, p3) * (1 - smoothstep01(0.45, 0.53, p3));
           const streamTagOp =
             smoothstep01(0.19, 0.24, p3) * (1 - smoothstep01(0.78, 0.84, p3));
           const tagShift = (1 - streamTagOp) * 8;
@@ -181,26 +183,26 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
             buyerTagRef.current.style.opacity = streamTagOp.toFixed(3);
             buyerTagRef.current.style.visibility =
               streamTagOp > 0.005 ? 'visible' : 'hidden';
-            buyerTagRef.current.style.transform = `translate3d(${(-tagShift).toFixed(1)}px, 0, 0)`;
+            const hesY = (window.innerWidth < 640 ? 30 : 2) * hesMask;
+            buyerTagRef.current.style.transform = `translate3d(${(-tagShift + hesMask * 16).toFixed(1)}px, ${hesY.toFixed(1)}px, 0)`;
           }
 
-          // Beat 2: Buyer's doubts surface as thought bubbles while it recoils,
-          // then dissolve as the reply clears them (no "hesitation" label).
+          // Beat 2: Sleek frosted hesitation whisper near the retreating Buyer
           const THOUGHT_WINDOWS: [number, number][] = [
-            [2, 2.1],
+            [0.23, 0.45],
             [2, 2.1],
           ];
           thoughtRefs.current.forEach((el, idx) => {
             if (!el) return;
             const win = THOUGHT_WINDOWS[idx];
             if (!win) return;
-            const tIn = smoothstep01(win[0], win[0] + 0.035, p3);
-            const tOut = smoothstep01(win[1] - 0.035, win[1], p3);
+            const tIn = smoothstep01(win[0], win[0] + 0.04, p3);
+            const tOut = smoothstep01(win[1] - 0.04, win[1], p3);
             const tOp = tIn * (1 - tOut);
             el.style.opacity = tOp.toFixed(3);
             el.style.visibility = tOp > 0.005 ? 'visible' : 'hidden';
-            const rise = (1 - tIn) * 10 - tOut * 14;
-            el.style.transform = `translate3d(0, ${rise.toFixed(1)}px, 0) scale(${(0.94 + 0.06 * tIn).toFixed(3)})`;
+            const rise = (1 - tIn) * 8 - tOut * 10;
+            el.style.transform = `translate3d(${(tIn * 8).toFixed(1)}px, ${rise.toFixed(1)}px, 0) scale(${(0.95 + 0.05 * tIn).toFixed(3)})`;
           });
 
           // Us answers the doubt with a concrete time — the reply that clears it.
@@ -214,12 +216,12 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           }
 
 
-          // Cinematic captions: doubt, answer, booked.
+          // Cinematic captions: hesitation, clarity, booked.
           if (cardRef.current && statusRef.current) {
             const beats: [number, number, string][] = [
-              [0.24, 0.44, 'Doubt.'],
-              [0.46, 0.64, 'A clear answer.'],
-              [0.68, 0.96, 'Tue 14:00 — Meeting booked'],
+              [0.22, 0.44, 'Buyer hesitates.'],
+              [0.46, 0.63, 'A clear answer dissolves the doubt.'],
+              [0.66, 0.96, 'Tue 14:00 — Meeting booked'],
             ];
             let text = '';
             let op = 0;
@@ -356,7 +358,7 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           ref={buyerTagRef}
           aria-hidden="true"
           style={{ opacity: 0, visibility: 'hidden' }}
-          className="pointer-events-none absolute left-[calc(50%+62px)] top-[calc(50%+7.2svh)] flex items-center sm:left-[calc(50%+23.8svh)] sm:top-[calc(50%+16svh)]"
+          className="pointer-events-none absolute left-[calc(50%+62px)] top-[calc(50%+7.2svh)] flex items-center sm:left-[calc(50%+23.8svh)] sm:top-[calc(50%+16svh)] [@media(max-height:600px)]:top-[calc(50%+9svh)]"
         >
           <span
             className="h-2 w-2 shrink-0 rounded-full border border-[#030712]/90 bg-[#F5EFE6]"
@@ -368,31 +370,20 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           </span>
         </div>
 
-        {/* Beat 2: Buyer thought bubbles, anchored near the Buyer station */}
-        {CONVERT_COPY.thoughts.map((thought, idx) => (
-          <div
-            key={thought}
-            ref={(el) => {
-              thoughtRefs.current[idx] = el;
-            }}
-            aria-hidden="true"
-            style={{ opacity: 0, visibility: 'hidden' }}
-            className="pointer-events-none absolute left-[calc(50%+34px)] top-[calc(50%+12svh)] sm:left-[calc(50%+22svh)] sm:top-[calc(50%+20svh)]"
-          >
-            <span className="relative inline-flex items-center gap-2 whitespace-nowrap rounded-2xl rounded-bl-md border border-white/25 bg-[#0B0D14]/95 px-3.5 py-2 text-[13px] font-medium italic text-white shadow-[0_10px_28px_rgba(0,0,0,0.65)] sm:px-4 sm:text-sm">
-              {thought}
-              <span className="convert-typing-dots" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </span>
-              <span aria-hidden="true" className="absolute -bottom-2 left-3 flex gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#0B0D14]/95 ring-1 ring-white/25" />
-                <span className="mt-1 h-1 w-1 rounded-full bg-[#0B0D14]/95 ring-1 ring-white/25" />
-              </span>
-            </span>
-          </div>
-        ))}
+        {/* Beat 2: Sleek frosted hesitation whisper near the retreating Buyer */}
+        <div
+          ref={(el) => {
+            thoughtRefs.current[0] = el;
+          }}
+          aria-hidden="true"
+          style={{ opacity: 0, visibility: 'hidden' }}
+          className="pointer-events-none absolute right-4 top-[calc(50%+13.5svh)] sm:left-auto sm:right-6 sm:top-[calc(50%+21.5svh)] lg:left-[calc(50%+21svh)] lg:right-auto [@media(max-height:600px)]:left-auto [@media(max-height:600px)]:right-4 [@media(max-height:600px)]:top-[calc(50%-6svh)]"
+        >
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-sky-200/20 bg-[#060911]/65 px-2.5 py-1 font-mono text-[10px] tracking-[0.04em] text-sky-100/90 shadow-[0_8px_24px_rgba(2,6,18,0.48)] backdrop-blur-md sm:px-3 sm:py-1.5 sm:text-[11px]">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-300 shadow-[0_0_8px_rgba(125,211,252,0.9)]" />
+            <span>HESITATION · Worth 30 min?</span>
+          </span>
+        </div>
 
         {/* Us reply bubble: concrete time that clears the doubt */}
         <div
@@ -484,9 +475,9 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           ref={cardRef}
           aria-hidden="true"
           style={{ opacity: 0 }}
-          className="pointer-events-none absolute bottom-[19svh] left-1/2 z-20 -translate-x-1/2 whitespace-nowrap text-center"
+          className="pointer-events-none absolute bottom-[19svh] left-1/2 z-20 -translate-x-1/2 whitespace-nowrap text-center [@media(max-height:600px)]:bottom-auto [@media(max-height:600px)]:top-[60px]"
         >
-          <span ref={statusRef} className="text-xl font-light tracking-[0.02em] text-white/95 sm:text-2xl" style={{ textShadow: '0 2px 24px rgba(0,0,0,0.9)' }} />
+          <span ref={statusRef} className="text-xl font-light tracking-[0.02em] text-white/95 sm:text-2xl [@media(max-height:600px)]:text-base" style={{ textShadow: '0 2px 24px rgba(0,0,0,0.9)' }} />
         </div>
 
         {/* Bottom-left Stage 03 Convert indicator matching Stages 01 and 02 */}

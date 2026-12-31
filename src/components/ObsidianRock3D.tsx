@@ -1202,11 +1202,12 @@ const CONVERSATION_THREAD_VERTEX = /* glsl */ `
   }
 `;
 
-// Stage 03 — Convert: Warm amber-gold (Us) & champagne-ivory pearl (Buyer) silk threads harmonizing on clarity
+// Stage 03 — Convert: Warm amber-gold (Us) & champagne-ivory pearl (Buyer) cooling to guarded frost-slate on reluctance
 const CONVERSATION_THREAD_FRAGMENT = /* glsl */ `
   uniform float uTip;
   uniform float uRole;
   uniform float uHarmonize;
+  uniform float uReluctance;
   uniform float uFade;
   varying vec2 vUv;
   varying vec3 vViewNormal;
@@ -1233,8 +1234,15 @@ const CONVERSATION_THREAD_FRAGMENT = /* glsl */ `
     vec3 buyerPearlSheath = vec3(0.58, 0.50, 0.42);
     vec3 buyerPearlCore = vec3(1.28, 1.18, 1.04);
 
-    vec3 buyerSheath = mix(buyerPearlSheath, usSheath, uHarmonize * 0.78);
-    vec3 buyerCore = mix(buyerPearlCore, usCore, uHarmonize * 0.78);
+    vec3 buyerGuardedSheath = vec3(0.22, 0.34, 0.62);
+    vec3 buyerGuardedCore = vec3(0.56, 0.74, 1.08);
+
+    float relMix = uReluctance * (1.0 - uHarmonize);
+    vec3 buyerBaseSheath = mix(buyerPearlSheath, buyerGuardedSheath, relMix);
+    vec3 buyerBaseCore = mix(buyerPearlCore, buyerGuardedCore, relMix);
+
+    vec3 buyerSheath = mix(buyerBaseSheath, usSheath, uHarmonize * 0.78);
+    vec3 buyerCore = mix(buyerBaseCore, usCore, uHarmonize * 0.78);
 
     vec3 sheathCol = mix(usSheath, buyerSheath, uRole);
     vec3 coreCol = mix(usCore, buyerCore, uRole);
@@ -3043,6 +3051,15 @@ export function ObsidianRock3D({
     const stage3Mats: THREE.Material[] = [];
     const lockCenterPos = new THREE.Vector3(0.0, 3.35, -52.0);
 
+    // Local studio lighting scoped strictly to stage3WorldGroup (toggled off outside Stage 03)
+    const stage3KeyLight = new THREE.PointLight('#FBBF24', 3.6, 20, 1.4);
+    stage3KeyLight.position.set(2.6, 5.4, -48.4);
+    stage3WorldGroup.add(stage3KeyLight);
+
+    const stage3FillLight = new THREE.PointLight('#93C5FD', 1.4, 18, 1.5);
+    stage3FillLight.position.set(-3.0, 2.2, -49.0);
+    stage3WorldGroup.add(stage3FillLight);
+
     // 6a. Calm dark-glass specular reflection pool + soft diagonal golden-dusk light shaft behind the timepiece
     const convertFloorGeo = new THREE.PlaneGeometry(42, 48);
     stage3Disposables.push(convertFloorGeo);
@@ -3187,6 +3204,7 @@ export function ObsidianRock3D({
         uBaseRadius: { value: s3ThreadRadius },
         uRole: { value: 0.0 },
         uHarmonize: { value: 0 },
+        uReluctance: { value: 0 },
         uFade: { value: 0 },
       },
       transparent: true,
@@ -3209,6 +3227,7 @@ export function ObsidianRock3D({
         uBaseRadius: { value: s3ThreadRadius },
         uRole: { value: 1.0 },
         uHarmonize: { value: 0 },
+        uReluctance: { value: 0 },
         uFade: { value: 0 },
       },
       transparent: true,
@@ -3248,7 +3267,7 @@ export function ObsidianRock3D({
     usHalo.scale.set(0.13, 0.13, 1);
     usSparkGroup.add(usHalo);
 
-    // Spark 2: Buyer (soft warm champagne-ivory, harmonizing into amber-gold)
+    // Spark 2: Buyer (soft warm champagne-ivory, shifts to guarded frost-slate with 3D resistance barrier during reluctance)
     const buyerSparkGroup = new THREE.Group();
     buyerSparkGroup.renderOrder = 8;
     stage3ConversationGroup.add(buyerSparkGroup);
@@ -3259,7 +3278,7 @@ export function ObsidianRock3D({
     });
     stage3Mats.push(buyerCoreMat);
     const buyerCoreMesh = new THREE.Mesh(coreBallGeo, buyerCoreMat);
-    buyerCoreMesh.scale.setScalar(0.70);
+    buyerCoreMesh.scale.setScalar(0.76);
     buyerSparkGroup.add(buyerCoreMesh);
     const buyerHaloMat = new THREE.SpriteMaterial({
       map: softMoteTex,
@@ -3272,22 +3291,132 @@ export function ObsidianRock3D({
     });
     stage3Mats.push(buyerHaloMat);
     const buyerHalo = new THREE.Sprite(buyerHaloMat);
-    buyerHalo.scale.set(0.125, 0.125, 1);
+    buyerHalo.scale.set(0.145, 0.145, 1);
     buyerSparkGroup.add(buyerHalo);
 
-    // 6d. 3 tip-to-tip orbital rim reply pulses connecting the held Us & Buyer stations (zero floating 3rd orb!)
+    // 3D Fresnel glass-barrier shield + 3-axis counter-rotating tension rings around the retreating Buyer
+    const buyerShieldGroup = new THREE.Group();
+    buyerShieldGroup.visible = false;
+    buyerSparkGroup.add(buyerShieldGroup);
+
+    const buyerShieldShellGeo = new THREE.SphereGeometry(0.28, 36, 28);
+    stage3Disposables.push(buyerShieldShellGeo);
+    const buyerShieldShellMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uAlpha: { value: 0 },
+        uTime: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vNormalView;
+        varying vec3 vViewPos;
+        varying vec3 vLocalPos;
+        void main() {
+          vLocalPos = normalize(position);
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mvPos.xyz;
+          vNormalView = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uAlpha;
+        uniform float uTime;
+        varying vec3 vNormalView;
+        varying vec3 vViewPos;
+        varying vec3 vLocalPos;
+        void main() {
+          vec3 N = normalize(vNormalView);
+          vec3 V = normalize(vViewPos);
+          float ndv = abs(dot(N, V));
+          float fresnel = pow(1.0 - clamp(ndv, 0.0, 1.0), 2.35);
+          // Delicate latitude interference bands so the sphere reads clearly in 3D space
+          float band = 0.72 + 0.28 * sin(vLocalPos.y * 22.0 - uTime * 2.2);
+          float rimSpec = pow(max(0.0, dot(N, normalize(vec3(-0.45, 0.65, 0.6)))), 12.0) * 0.45;
+          vec3 baseCol = mix(vec3(0.32, 0.56, 0.92), vec3(0.72, 0.89, 1.0), fresnel * band);
+          vec3 col = baseCol + vec3(0.85, 0.94, 1.0) * rimSpec;
+          float alpha = (0.04 + fresnel * 0.76 * band + rimSpec * 0.4) * uAlpha;
+          gl_FragColor = vec4(col * alpha, alpha);
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.FrontSide,
+    });
+    stage3Mats.push(buyerShieldShellMat);
+    const buyerShieldShellMesh = new THREE.Mesh(
+      buyerShieldShellGeo,
+      buyerShieldShellMat,
+    );
+    buyerShieldShellMesh.renderOrder = 7;
+    buyerShieldGroup.add(buyerShieldShellMesh);
+
+    const buyerShieldRingAGeo = new THREE.TorusGeometry(0.26, 0.006, 12, 64);
+    const buyerShieldRingBGeo = new THREE.TorusGeometry(0.34, 0.0045, 12, 64);
+    const buyerShieldRingCGeo = new THREE.TorusGeometry(0.21, 0.0035, 10, 56);
+    stage3Disposables.push(
+      buyerShieldRingAGeo,
+      buyerShieldRingBGeo,
+      buyerShieldRingCGeo,
+    );
+    const buyerShieldRingAMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#7DD3FC'),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const buyerShieldRingBMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#CBD5E1'),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const buyerShieldRingCMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#93C5FD'),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    stage3Mats.push(
+      buyerShieldRingAMat,
+      buyerShieldRingBMat,
+      buyerShieldRingCMat,
+    );
+    const buyerShieldRingA = new THREE.Mesh(
+      buyerShieldRingAGeo,
+      buyerShieldRingAMat,
+    );
+    buyerShieldRingA.renderOrder = 7;
+    buyerShieldGroup.add(buyerShieldRingA);
+    const buyerShieldRingB = new THREE.Mesh(
+      buyerShieldRingBGeo,
+      buyerShieldRingBMat,
+    );
+    buyerShieldRingB.renderOrder = 7;
+    buyerShieldGroup.add(buyerShieldRingB);
+    const buyerShieldRingC = new THREE.Mesh(
+      buyerShieldRingCGeo,
+      buyerShieldRingCMat,
+    );
+    buyerShieldRingC.renderOrder = 7;
+    buyerShieldGroup.add(buyerShieldRingC);
+
+    // 6d. 3 tip-to-tip 3D Z-bowed orbital reply pulses sweeping in front of and behind the timepiece
     const usHoldPt = usCurve.getPointAt(usHoldU);
     const buyerHoldPt = buyerCurve.getPointAt(buyerHoldU);
     const exchangeArcSpecs = [
       {
         pts: [
           usHoldPt,
-          new THREE.Vector3(-0.18, 1.75, 0.35),
-          new THREE.Vector3(1.18, 1.30, 0.35),
-          new THREE.Vector3(1.75, 0.12, 0.35),
+          new THREE.Vector3(-0.18, 1.75, 0.85),
+          new THREE.Vector3(1.18, 1.30, 1.25),
+          new THREE.Vector3(1.75, 0.12, 0.85),
           buyerHoldPt,
         ],
-        radius: 0.018,
+        radius: 0.019,
         warmth: 1.0,
         startP: 0.21,
         endP: 0.31,
@@ -3295,12 +3424,12 @@ export function ObsidianRock3D({
       {
         pts: [
           buyerHoldPt,
-          new THREE.Vector3(0.18, -1.75, 0.35),
-          new THREE.Vector3(-1.18, -1.30, 0.35),
-          new THREE.Vector3(-1.75, -0.12, 0.35),
+          new THREE.Vector3(0.18, -1.75, -0.45),
+          new THREE.Vector3(-1.18, -1.30, -0.85),
+          new THREE.Vector3(-1.75, -0.12, -0.45),
           usHoldPt,
         ],
-        radius: 0.018,
+        radius: 0.019,
         warmth: 0.0,
         startP: 0.29,
         endP: 0.39,
@@ -3308,12 +3437,12 @@ export function ObsidianRock3D({
       {
         pts: [
           usHoldPt,
-          new THREE.Vector3(-0.18, 1.75, 0.35),
-          new THREE.Vector3(1.18, 1.30, 0.35),
-          new THREE.Vector3(1.75, 0.12, 0.35),
+          new THREE.Vector3(-0.18, 1.75, 0.85),
+          new THREE.Vector3(1.18, 1.30, 1.25),
+          new THREE.Vector3(1.75, 0.12, 0.85),
           buyerHoldPt,
         ],
-        radius: 0.020,
+        radius: 0.022,
         warmth: 1.0,
         startP: 0.37,
         endP: 0.47,
@@ -3343,7 +3472,7 @@ export function ObsidianRock3D({
       return { mesh, mat, startP: spec.startP, endP: spec.endP };
     });
 
-    // 6e. Dual counter-rotating gyro-spinning golden-crystal timepiece (at 0, 3.35, -52.0)
+    // 6e. Dual counter-rotating gyro-spinning golden-crystal timepiece with recessed 3D dial cavity & 3rd gimbal ring (at 0, 3.35, -52.0)
     const stage3LockGroup = new THREE.Group();
     stage3LockGroup.position.copy(lockCenterPos);
     stage3LockGroup.visible = false;
@@ -3352,7 +3481,7 @@ export function ObsidianRock3D({
     const outerLockGroup = new THREE.Group();
     stage3LockGroup.add(outerLockGroup);
 
-    const outerLockGeo = buildChamferedRingGeometry(1.48, 0.095, 0.14);
+    const outerLockGeo = buildChamferedRingGeometry(1.48, 0.098, 0.26);
     stage3Disposables.push(outerLockGeo);
     const outerLockMat = new THREE.ShaderMaterial({
       vertexShader: GLASS_GATEWAY_VERTEX,
@@ -3371,10 +3500,30 @@ export function ObsidianRock3D({
     outerLockMesh.renderOrder = 4;
     outerLockGroup.add(outerLockMesh);
 
+    // 3rd tilted orbital gimbal ring settling flush as clarity locks
+    const gimbalRingGroup = new THREE.Group();
+    stage3LockGroup.add(gimbalRingGroup);
+    const gimbalGeo = new THREE.TorusGeometry(1.27, 0.014, 16, 96);
+    stage3Disposables.push(gimbalGeo);
+    const gimbalMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#D8A85A'),
+      emissive: new THREE.Color('#8A5A1C'),
+      emissiveIntensity: 0.28,
+      metalness: 0.9,
+      roughness: 0.2,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    stage3Mats.push(gimbalMat);
+    const gimbalMesh = new THREE.Mesh(gimbalGeo, gimbalMat);
+    gimbalMesh.renderOrder = 4;
+    gimbalRingGroup.add(gimbalMesh);
+
     const innerLockGroup = new THREE.Group();
     stage3LockGroup.add(innerLockGroup);
 
-    const innerLockGeo = buildChamferedRingGeometry(1.06, 0.074, 0.11);
+    const innerLockGeo = buildChamferedRingGeometry(1.06, 0.078, 0.20);
     stage3Disposables.push(innerLockGeo);
     const innerLockMat = new THREE.ShaderMaterial({
       vertexShader: GLASS_GATEWAY_VERTEX,
@@ -3393,6 +3542,43 @@ export function ObsidianRock3D({
     innerLockMesh.renderOrder = 4;
     innerLockGroup.add(innerLockMesh);
 
+    // Recessed dark brushed-obsidian 3D dial plate giving real cavity depth
+    const dialPlateGeo = new THREE.CylinderGeometry(0.95, 0.95, 0.04, 64);
+    dialPlateGeo.rotateX(Math.PI * 0.5);
+    stage3Disposables.push(dialPlateGeo);
+    const dialPlateMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#14110F'),
+      metalness: 0.72,
+      roughness: 0.36,
+      transparent: true,
+      opacity: 0,
+      depthWrite: true,
+    });
+    stage3Mats.push(dialPlateMat);
+    const dialPlateMesh = new THREE.Mesh(dialPlateGeo, dialPlateMat);
+    dialPlateMesh.position.z = -0.11;
+    dialPlateMesh.renderOrder = 3;
+    innerLockGroup.add(dialPlateMesh);
+
+    // Stepped brushed-gold chapter bezel ring framing the recessed cavity
+    const chapterBezelGeo = new THREE.TorusGeometry(0.93, 0.018, 16, 96);
+    stage3Disposables.push(chapterBezelGeo);
+    const chapterBezelMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#D4A359'),
+      emissive: new THREE.Color('#7C4E18'),
+      emissiveIntensity: 0.2,
+      metalness: 0.9,
+      roughness: 0.22,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    stage3Mats.push(chapterBezelMat);
+    const chapterBezelMesh = new THREE.Mesh(chapterBezelGeo, chapterBezelMat);
+    chapterBezelMesh.position.z = -0.04;
+    chapterBezelMesh.renderOrder = 5;
+    innerLockGroup.add(chapterBezelMesh);
+
     const innerGoldTrimGeo = new THREE.TorusGeometry(0.96, 0.006, 10, 120);
     stage3Disposables.push(innerGoldTrimGeo);
     const innerGoldTrimMat = new THREE.MeshBasicMaterial({
@@ -3407,21 +3593,27 @@ export function ObsidianRock3D({
     innerGoldTrimMesh.renderOrder = 5;
     innerLockGroup.add(innerGoldTrimMesh);
 
-    const tickGeoNormal = new THREE.BoxGeometry(0.013, 0.058, 0.016);
-    const tickGeoBooked = new THREE.BoxGeometry(0.021, 0.094, 0.022);
+    const tickGeoNormal = new THREE.BoxGeometry(0.015, 0.064, 0.042);
+    const tickGeoBooked = new THREE.BoxGeometry(0.024, 0.098, 0.056);
     stage3Disposables.push(tickGeoNormal, tickGeoBooked);
-    const normalTickMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0.95, 0.72, 0.42),
+    const normalTickMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#E3BE86'),
+      emissive: new THREE.Color('#9A6A28'),
+      emissiveIntensity: 0.22,
+      metalness: 0.88,
+      roughness: 0.22,
       transparent: true,
       opacity: 0,
-      blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const bookedTickMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.42, 0.96, 0.34),
+    const bookedTickMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#FDE68A'),
+      emissive: new THREE.Color('#F59E0B'),
+      emissiveIntensity: 0.55,
+      metalness: 0.88,
+      roughness: 0.18,
       transparent: true,
       opacity: 0,
-      blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     stage3Mats.push(normalTickMat, bookedTickMat);
@@ -3432,7 +3624,11 @@ export function ObsidianRock3D({
         isBooked ? tickGeoBooked : tickGeoNormal,
         isBooked ? bookedTickMat : normalTickMat,
       );
-      tickMesh.position.set(Math.cos(ang) * 0.86, Math.sin(ang) * 0.86, 0.01);
+      tickMesh.position.set(
+        Math.cos(ang) * 0.84,
+        Math.sin(ang) * 0.84,
+        isBooked ? -0.01 : -0.018,
+      );
       tickMesh.rotation.z = ang - Math.PI * 0.5;
       tickMesh.renderOrder = 5;
       innerLockGroup.add(tickMesh);
@@ -3442,10 +3638,10 @@ export function ObsidianRock3D({
     const bookedSlotGroup = new THREE.Group();
     innerLockGroup.add(bookedSlotGroup);
 
-    const bookedArcGeo = new THREE.TorusGeometry(0.86, 0.020, 12, 36, Math.PI / 6);
+    const bookedArcGeo = new THREE.TorusGeometry(0.84, 0.022, 12, 36, Math.PI / 6);
     const bookedSectorGeo = new THREE.RingGeometry(
-      0.68,
-      0.89,
+      0.66,
+      0.88,
       28,
       1,
       Math.PI / 12,
@@ -3472,12 +3668,12 @@ export function ObsidianRock3D({
 
     const bookedArcMesh = new THREE.Mesh(bookedArcGeo, bookedArcMat);
     bookedArcMesh.rotation.z = Math.PI / 12;
-    bookedArcMesh.position.z = 0.014;
+    bookedArcMesh.position.z = -0.012;
     bookedArcMesh.renderOrder = 6;
     bookedSlotGroup.add(bookedArcMesh);
 
     const bookedSectorMesh = new THREE.Mesh(bookedSectorGeo, bookedSectorMat);
-    bookedSectorMesh.position.z = 0.008;
+    bookedSectorMesh.position.z = -0.02;
     bookedSectorMesh.renderOrder = 5;
     bookedSlotGroup.add(bookedSectorMesh);
 
@@ -3500,16 +3696,17 @@ export function ObsidianRock3D({
     });
     stage3Mats.push(lockVeilMat);
     const lockVeilMesh = new THREE.Mesh(lockVeilGeo, lockVeilMat);
+    lockVeilMesh.position.z = -0.075;
     lockVeilMesh.renderOrder = 5;
     innerLockGroup.add(lockVeilMesh);
 
-    // 6f. Smooth 3D Hesitating Watch Mechanism inside innerLockGroup (replaces low-poly hexagon — ZERO facets!)
+    // 6f. Sculpted 3D Hesitating Watch Mechanism inside innerLockGroup (recessed above -0.11 dial, beneath convex crystal!)
     const dialMechanismGroup = new THREE.Group();
     innerLockGroup.add(dialMechanismGroup);
 
-    // 1) Convex smoked-glass watch crystal dome clearing radially outward from center spindle
+    // 1) Deeper convex smoked-glass watch crystal dome catching specular studio highlights
     const smokedLensGeo = new THREE.SphereGeometry(
-      0.79,
+      0.86,
       48,
       24,
       0,
@@ -3518,7 +3715,7 @@ export function ObsidianRock3D({
       Math.PI * 0.5,
     );
     smokedLensGeo.rotateX(Math.PI * 0.5);
-    smokedLensGeo.scale(1, 1, 0.16);
+    smokedLensGeo.scale(1, 1, 0.28);
     smokedLensGeo.computeVertexNormals();
     stage3Disposables.push(smokedLensGeo);
     const smokedLensMat = new THREE.ShaderMaterial({
@@ -3535,70 +3732,86 @@ export function ObsidianRock3D({
     });
     stage3Mats.push(smokedLensMat);
     const smokedLensMesh = new THREE.Mesh(smokedLensGeo, smokedLensMat);
-    smokedLensMesh.position.z = 0.018;
+    smokedLensMesh.position.z = 0.08;
     smokedLensMesh.renderOrder = 7;
     dialMechanismGroup.add(smokedLensMesh);
 
-    // 2) Brushed-gold center spindle + hesitating tapered 3D chronograph watch hands + center jewel (renderOrder 6 beneath translucent smoked crystal!)
-    const spindleRingGeo = new THREE.TorusGeometry(0.068, 0.014, 14, 40);
+    // 2) Brushed-gold metallic spindle + sculpted tapered 3D chronograph watch hands + center jewel
+    const spindleRingGeo = new THREE.TorusGeometry(0.072, 0.018, 16, 40);
     stage3Disposables.push(spindleRingGeo);
-    const spindleRingMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.18, 0.78, 0.30),
+    const spindleRingMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#E8B968'),
+      emissive: new THREE.Color('#9A641E'),
+      emissiveIntensity: 0.3,
+      metalness: 0.9,
+      roughness: 0.2,
       transparent: true,
       opacity: 0,
       depthWrite: false,
     });
     stage3Mats.push(spindleRingMat);
     const spindleRingMesh = new THREE.Mesh(spindleRingGeo, spindleRingMat);
-    spindleRingMesh.position.z = 0.128;
+    spindleRingMesh.position.z = 0.02;
     spindleRingMesh.renderOrder = 6;
     dialMechanismGroup.add(spindleRingMesh);
 
     const hourHandGroup = new THREE.Group();
-    hourHandGroup.position.z = 0.130;
+    hourHandGroup.position.z = 0.03;
     dialMechanismGroup.add(hourHandGroup);
-    const hourHandGeo = new THREE.CylinderGeometry(0.0065, 0.025, 0.46, 16);
+    const hourHandGeo = new THREE.CylinderGeometry(0.008, 0.030, 0.48, 16);
     stage3Disposables.push(hourHandGeo);
-    const hourHandMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.32, 0.88, 0.36),
+    const hourHandMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#F3C872'),
+      emissive: new THREE.Color('#A86B1A'),
+      emissiveIntensity: 0.36,
+      metalness: 0.9,
+      roughness: 0.18,
       transparent: true,
       opacity: 0,
       depthWrite: false,
     });
     stage3Mats.push(hourHandMat);
     const hourHandMesh = new THREE.Mesh(hourHandGeo, hourHandMat);
-    hourHandMesh.position.y = 0.19;
+    hourHandMesh.position.y = 0.20;
     hourHandMesh.renderOrder = 6;
     hourHandGroup.add(hourHandMesh);
 
     const minuteHandGroup = new THREE.Group();
-    minuteHandGroup.position.z = 0.136;
+    minuteHandGroup.position.z = 0.055;
     dialMechanismGroup.add(minuteHandGroup);
-    const minuteHandGeo = new THREE.CylinderGeometry(0.005, 0.019, 0.70, 16);
+    const minuteHandGeo = new THREE.CylinderGeometry(0.006, 0.023, 0.72, 16);
     stage3Disposables.push(minuteHandGeo);
-    const minuteHandMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.18, 0.96, 0.72),
+    const minuteHandMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#F6E4C4'),
+      emissive: new THREE.Color('#A67B3E'),
+      emissiveIntensity: 0.3,
+      metalness: 0.88,
+      roughness: 0.2,
       transparent: true,
       opacity: 0,
       depthWrite: false,
     });
     stage3Mats.push(minuteHandMat);
     const minuteHandMesh = new THREE.Mesh(minuteHandGeo, minuteHandMat);
-    minuteHandMesh.position.y = 0.30;
+    minuteHandMesh.position.y = 0.31;
     minuteHandMesh.renderOrder = 6;
     minuteHandGroup.add(minuteHandMesh);
 
-    const centerJewelGeo = new THREE.SphereGeometry(0.034, 20, 20);
+    const centerJewelGeo = new THREE.SphereGeometry(0.04, 24, 24);
     stage3Disposables.push(centerJewelGeo);
-    const centerJewelMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.42, 0.98, 0.44),
+    const centerJewelMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#FEF3C7'),
+      emissive: new THREE.Color('#F59E0B'),
+      emissiveIntensity: 0.56,
+      metalness: 0.85,
+      roughness: 0.12,
       transparent: true,
       opacity: 0,
       depthWrite: false,
     });
     stage3Mats.push(centerJewelMat);
     const centerJewelMesh = new THREE.Mesh(centerJewelGeo, centerJewelMat);
-    centerJewelMesh.position.z = 0.142;
+    centerJewelMesh.position.z = 0.072;
     centerJewelMesh.renderOrder = 6;
     dialMechanismGroup.add(centerJewelMesh);
 
@@ -4271,7 +4484,7 @@ export function ObsidianRock3D({
         return -stage2TanVec.x * 0.12 * (1 - gateHoldBlend);
       }
 
-      // STAGE 03 — CONVERT: Pure optical-axis C^1 glide from (0, 3.35, -34.8) onto the golden timepiece at z = -52.0
+      // STAGE 03 — CONVERT: 3D three-quarter studio camera arc peaking through hesitation & clarity, returning flush to optical axis by p3 = 0.76
       if (inStage3) {
         const w = Math.min(1, p3 / 0.56);
         const glideOut = 1 - Math.pow(1 - w, 2.8);
@@ -4279,10 +4492,19 @@ export function ObsidianRock3D({
         const camZ = -34.8 + (-52.0 + lockBack - -34.8) * glideOut;
         const exitPass = Math.pow(smoothstep(0.84, 1.0, p3), 1.75);
 
-        outPos.set(0, 3.35, camZ - (lockBack + 3.2) * exitPass);
+        const orbitArc = Math.sin(smoothstep(0.06, 0.76, p3) * Math.PI);
+        const hesFocus =
+          smoothstep(0.20, 0.30, p3) * (1 - smoothstep(0.46, 0.58, p3));
+        const camX =
+          (isMobile ? 0.92 : 1.55) * orbitArc +
+          (isMobile ? 0.18 : 0.32) * hesFocus;
+        const camY =
+          3.35 + (isMobile ? 0.42 : 0.62) * orbitArc - 0.14 * hesFocus;
+
+        outPos.set(camX, camY, camZ - (lockBack + 3.2) * exitPass);
         outLook.set(
-          0,
-          3.35,
+          0.22 * hesFocus,
+          3.35 - 0.14 * hesFocus,
           -48.8 + (-52.0 - -48.8) * glideOut - 15.0 * exitPass,
         );
         return 0;
@@ -4927,21 +5149,19 @@ export function ObsidianRock3D({
           1.0,
         );
 
-        // Beat 1 & 2: Sweeping Foreground-to-Ring Embrace with Buyer hesitation pause at u = holdU before closing inward
+        // Beat 1 & 2: Sweeping Foreground-to-Ring Embrace with prominent Buyer reluctance & 3D retreat
         const approachT = easeInOutCubic(smoothstep(0.01, 0.22, effP3));
-        const closeT = easeInOutCubic(smoothstep(0.44, 0.56, effP3));
+        const closeT = easeInOutCubic(smoothstep(0.45, 0.58, effP3));
         const hesHoldMask =
-          smoothstep(0.21, 0.25, effP3) * (1 - smoothstep(0.41, 0.45, effP3));
-        // Buyer hesitation you can feel: it pushes toward the ring, recoils,
-        // trembles, tries again weaker — until the reply clears the doubt.
+          smoothstep(0.20, 0.26, effP3) * (1 - smoothstep(0.45, 0.53, effP3));
         const hesAttempt = s.reducedMotion
           ? 0
-          : Math.pow(0.5 + 0.5 * Math.sin(elapsedSec * 1.35), 2.2);
+          : Math.pow(0.5 + 0.5 * Math.sin(elapsedSec * 1.45), 2.0);
         const hesTremble = s.reducedMotion
           ? 0
-          : Math.sin(elapsedSec * 11.0) * 0.0045 * hesAttempt;
+          : Math.sin(elapsedSec * 13.5) * 0.014 * hesAttempt;
         const buyerHesBreath =
-          (-0.052 * hesAttempt + hesTremble) * hesHoldMask;
+          (-0.11 * hesAttempt + hesTremble) * hesHoldMask;
 
         const usTip = Math.min(
           1,
@@ -4957,12 +5177,13 @@ export function ObsidianRock3D({
 
         const usDraw = Math.floor(usTip * s3StreamSegs);
         const buyerDraw = Math.floor(buyerTip * s3StreamSegs);
-        const sparkHandoff = (1 - smoothstep(0.54, 0.57, effP3)) * s3Vis;
+        const sparkHandoff = (1 - smoothstep(0.54, 0.58, effP3)) * s3Vis;
 
         usRibbonGeo.setDrawRange(0, usDraw * 20 * 6);
         usRibbonMat.uniforms.uTip.value = usTip;
         usRibbonMat.uniforms.uRole.value = 0.0;
         usRibbonMat.uniforms.uHarmonize.value = clearProg;
+        usRibbonMat.uniforms.uReluctance.value = 0.0;
         usRibbonMat.uniforms.uFade.value = s3Vis;
         usRibbonMesh.visible = usTip > 0.005 && s3Vis > 0.006;
 
@@ -4970,31 +5191,87 @@ export function ObsidianRock3D({
         usSparkGroup.position.copy(s3UsSparkVec);
         usSparkGroup.visible = sparkHandoff > 0.006;
         usCoreMat.opacity = sparkHandoff;
-        usHaloMat.opacity = sparkHandoff * 0.62;
+        usHaloMat.opacity = sparkHandoff * 0.68;
 
         buyerRibbonGeo.setDrawRange(0, buyerDraw * 20 * 6);
         buyerRibbonMat.uniforms.uTip.value = buyerTip;
         buyerRibbonMat.uniforms.uRole.value = 1.0;
         buyerRibbonMat.uniforms.uHarmonize.value = clearProg;
+        buyerRibbonMat.uniforms.uReluctance.value = hesHoldMask;
         buyerRibbonMat.uniforms.uFade.value = s3Vis;
         buyerRibbonMesh.visible = buyerTip > 0.005 && s3Vis > 0.006;
 
+        // Prominent 3D retreat/recoil offset pulling Buyer outward & forward during hesitation
+        const retreatWave = 0.62 + 0.38 * hesAttempt;
+        const buyerRetreat = hesHoldMask * retreatWave;
+        const trembleX = s.reducedMotion
+          ? 0
+          : Math.sin(elapsedSec * 14.0) * 0.032 * hesHoldMask;
+        const trembleY = s.reducedMotion
+          ? 0
+          : Math.cos(elapsedSec * 11.5) * 0.022 * hesHoldMask;
+
         buyerCurve.getPointAt(buyerTip, s3BuyerSparkVec);
+        s3BuyerSparkVec.x += buyerRetreat * 0.72 + trembleX;
+        s3BuyerSparkVec.y += buyerRetreat * -0.18 + trembleY;
+        s3BuyerSparkVec.z += buyerRetreat * 0.76;
         buyerSparkGroup.position.copy(s3BuyerSparkVec);
         buyerSparkGroup.visible = sparkHandoff > 0.006;
-        // While hesitating the Buyer cools and dims; it warms back as doubt clears.
-        const buyerDim = hesHoldMask * (0.45 + 0.35 * hesAttempt);
-        buyerCoreMat.color.setRGB(
-          (1.28 + 0.14 * clearProg) * (1 - 0.38 * buyerDim),
-          (1.18 - 0.22 * clearProg) * (1 - 0.30 * buyerDim),
-          (1.04 - 0.60 * clearProg) * (1 - 0.08 * buyerDim),
-        );
-        buyerCoreMat.opacity = sparkHandoff * (1 - 0.35 * buyerDim);
-        buyerHaloMat.opacity =
-          sparkHandoff * 0.58 * (1 - 0.55 * buyerDim) *
-          (s.reducedMotion ? 1 : 0.88 + 0.12 * Math.sin(elapsedSec * 9.0) * hesHoldMask);
 
-        // 3 tip-to-tip orbital rim reply pulses (NO floating 3rd orb!)
+        // Shift Buyer unmistakably to cool guarded frost-slate during reluctance, warming to amber-gold on clarity
+        const coolMix = hesHoldMask * (1 - clearProg * 0.85);
+        const warmR = 1.28 + 0.14 * clearProg;
+        const warmG = 1.18 - 0.22 * clearProg;
+        const warmB = 1.04 - 0.60 * clearProg;
+        buyerCoreMat.color.setRGB(
+          warmR + (0.68 - warmR) * coolMix,
+          warmG + (0.86 - warmG) * coolMix,
+          warmB + (1.22 - warmB) * coolMix,
+        );
+        buyerHaloMat.color.setRGB(
+          0.96 + (0.49 - 0.96) * coolMix,
+          0.94 + (0.83 - 0.94) * coolMix,
+          0.90 + (0.99 - 0.90) * coolMix,
+        );
+        buyerCoreMat.opacity = sparkHandoff * (0.92 + 0.08 * clearProg);
+        buyerHaloMat.opacity =
+          sparkHandoff * (0.62 + 0.16 * coolMix) *
+          (s.reducedMotion ? 1 : 0.9 + 0.1 * Math.sin(elapsedSec * 8.0) * hesHoldMask);
+
+        // 3D Fresnel glass-barrier shell & 3-axis counter-rotating tension rings that expand & dissolve as doubt clears
+        const dissolveT = smoothstep(0.45, 0.60, effP3);
+        const shieldShow =
+          smoothstep(0.19, 0.25, effP3) * (1 - dissolveT) * sparkHandoff;
+        const shieldAlpha = shieldShow * (0.56 + 0.34 * hesAttempt);
+        buyerShieldGroup.visible = shieldAlpha > 0.006;
+        if (buyerShieldGroup.visible) {
+          const expandScale =
+            (0.95 + 0.13 * hesAttempt) * (1 + dissolveT * 1.35);
+          const spinMul = s.reducedMotion ? 0 : 1;
+          buyerShieldGroup.scale.setScalar(expandScale);
+          buyerShieldShellMat.uniforms.uAlpha.value = shieldAlpha * 0.85;
+          buyerShieldShellMat.uniforms.uTime.value = elapsedSec;
+          buyerShieldRingAMat.opacity = shieldAlpha * 0.78;
+          buyerShieldRingBMat.opacity = shieldAlpha * 0.54;
+          buyerShieldRingCMat.opacity = shieldAlpha * 0.42;
+          buyerShieldRingA.rotation.set(
+            0.62 + elapsedSec * 1.35 * spinMul,
+            -0.55 + elapsedSec * 0.8 * spinMul,
+            0.35,
+          );
+          buyerShieldRingB.rotation.set(
+            -0.48 - elapsedSec * 1.05 * spinMul,
+            0.72 - elapsedSec * 1.8 * spinMul,
+            -0.25,
+          );
+          buyerShieldRingC.rotation.set(
+            1.15 - elapsedSec * 0.9 * spinMul,
+            0.25 + elapsedSec * 1.55 * spinMul,
+            0.85,
+          );
+        }
+
+        // 3 tip-to-tip 3D bowed orbital reply pulses
         for (let i = 0; i < exchangeArcs.length; i += 1) {
           const arc = exchangeArcs[i];
           const prog = ((effP3 - arc.startP) / (arc.endP - arc.startP)) * 1.34;
@@ -5004,26 +5281,38 @@ export function ObsidianRock3D({
           arc.mat.uniforms.uFade.value = s3Vis;
         }
 
-        // 1 slow turn driven strictly by scroll (p3: 0.0 -> 0.38), then completely still!
+        // 1 slow gyro turn driven strictly by scroll (p3: 0.0 -> 0.38) + subtle hesitation tilt, settling flush at lock!
         const ringVis = s3Vis;
         stage3LockGroup.visible = ringVis > 0.005;
-        const ringScale = (isMobile ? 0.44 : 1.0) * (0.92 + 0.08 * s3EnterFade);
+        const ringScale = (isMobile ? 0.48 : 1.0) * (0.92 + 0.08 * s3EnterFade);
         stage3LockGroup.scale.setScalar(ringScale);
 
         const spinPhase = s.reducedMotion
           ? 0
           : 1 - easeInOutCubic(smoothstep(0.0, 0.38, effP3));
+        const hesTilt = s.reducedMotion
+          ? 0
+          : Math.sin(elapsedSec * 4.5) * 0.045 * hesHoldMask;
 
         outerLockGroup.rotation.set(
-          0.26 * Math.sin(spinPhase * Math.PI),
-          Math.PI * 2.0 * spinPhase,
-          0,
+          0.26 * Math.sin(spinPhase * Math.PI) + hesTilt * 0.55,
+          Math.PI * 2.0 * spinPhase - hesTilt * 0.65,
+          hesTilt,
         );
         innerLockGroup.rotation.set(
-          -0.18 * spinPhase,
-          -0.82 * spinPhase,
-          0,
+          -0.22 * spinPhase - hesTilt * 0.5,
+          -0.88 * spinPhase + hesTilt * 0.5,
+          -hesTilt * 0.7,
         );
+        // 3rd tilted orbital gimbal ring settles smoothly flush into the timepiece as clarity locks
+        const gimbalUnsettled = 1 - clearProg;
+        gimbalRingGroup.rotation.set(
+          0.58 * gimbalUnsettled + hesTilt * 0.85,
+          -0.42 * gimbalUnsettled + (s.reducedMotion ? 0 : elapsedSec * 0.35 * gimbalUnsettled),
+          0.18 * gimbalUnsettled,
+        );
+        gimbalMat.opacity = (0.58 + 0.42 * lockFlash) * ringVis;
+        gimbalMat.emissiveIntensity = 0.24 + 0.58 * lockFlash;
 
         outerLockMat.uniforms.uActivate.value = lockFlash;
         outerLockMat.uniforms.uTime.value = elapsedSec;
@@ -5033,8 +5322,13 @@ export function ObsidianRock3D({
         innerLockMat.uniforms.uSceneFade.value = ringVis;
 
         innerGoldTrimMat.opacity = (0.30 + 0.44 * lockFlash) * ringVis;
-        normalTickMat.opacity = (0.28 + 0.36 * lockFlash) * ringVis;
-        bookedTickMat.opacity = (0.42 + 0.58 * lockFlash) * ringVis;
+        dialPlateMat.opacity = 0.94 * ringVis;
+        chapterBezelMat.opacity = (0.72 + 0.28 * lockFlash) * ringVis;
+        chapterBezelMat.emissiveIntensity = 0.2 + 0.48 * lockFlash;
+        normalTickMat.opacity = (0.55 + 0.40 * lockFlash) * ringVis;
+        normalTickMat.emissiveIntensity = 0.18 + 0.42 * lockFlash;
+        bookedTickMat.opacity = (0.72 + 0.28 * lockFlash) * ringVis;
+        bookedTickMat.emissiveIntensity = 0.42 + 0.95 * lockFlash;
 
         bookedSlotGroup.rotation.z = (1 - slotSettle) * -0.62;
         bookedArcMat.opacity =
@@ -5048,7 +5342,7 @@ export function ObsidianRock3D({
         lockVeilMat.uniforms.uPassOpen.value = s3PassOpen;
         lockVeilMat.uniforms.uSceneFade.value = ringVis;
 
-        // Calm watch mechanism: golden hands clearly visible beneath translucent smoked crystal, locking on 2:00
+        // Convex smoked-glass crystal dome + sculpted metallic 3D watch hands visibly straining & slipping back until 2:00 lock
         smokedLensMat.uniforms.uTime.value = elapsedSec;
         smokedLensMat.uniforms.uClear.value = clearProg;
         smokedLensMat.uniforms.uSceneFade.value = s3Vis;
@@ -5056,28 +5350,30 @@ export function ObsidianRock3D({
 
         const hesAmp = s.reducedMotion
           ? 0
-          : 1 - easeInOutCubic(smoothstep(0.44, 0.58, effP3));
+          : 1 - easeInOutCubic(smoothstep(0.45, 0.59, effP3));
         const dialPartFade = (1 - smoothstep(0.81, 0.90, effP3)) * s3Vis;
-        const reachWave = 0.5 + 0.5 * Math.sin(elapsedSec * 1.05 - 0.5);
-        const pausePull = 0.64 - 0.46 * Math.pow(reachWave, 1.5);
-        // Clock stutter: hands tick toward the time, slip back, tremble —
-        // time itself is undecided until the doubt clears.
+        const reachWave = 0.5 + 0.5 * Math.sin(elapsedSec * 1.15 - 0.5);
+        const pausePull = 0.68 - 0.48 * Math.pow(reachWave, 1.45);
         const tickSlip = s.reducedMotion
           ? 0
-          : (Math.pow(0.5 + 0.5 * Math.sin(elapsedSec * 1.35 + 0.6), 3.0) * -0.16 +
-              Math.sin(elapsedSec * 13.0) * 0.012) *
+          : (Math.pow(0.5 + 0.5 * Math.sin(elapsedSec * 1.45 + 0.6), 2.4) * -0.34 +
+              Math.sin(elapsedSec * 14.0) * 0.024) *
             hesHoldMask;
-        const hourHesOffset = pausePull * hesAmp + tickSlip * 0.55;
+        const hourHesOffset = pausePull * hesAmp + tickSlip * 0.58;
         const minHesOffset =
-          (-0.78 + 0.56 * Math.pow(reachWave, 1.4)) * hesAmp + tickSlip;
+          (-0.88 + 0.62 * Math.pow(reachWave, 1.35)) * hesAmp + tickSlip;
 
         hourHandGroup.rotation.z = -Math.PI / 3 + hourHesOffset;
         minuteHandGroup.rotation.z = minHesOffset;
 
-        spindleRingMat.opacity = (0.72 + 0.28 * lockFlash) * dialPartFade;
-        hourHandMat.opacity = (0.86 + 0.14 * lockFlash) * dialPartFade;
-        minuteHandMat.opacity = (0.82 + 0.18 * lockFlash) * dialPartFade;
-        centerJewelMat.opacity = (0.84 + 0.16 * lockFlash) * dialPartFade;
+        spindleRingMat.opacity = (0.78 + 0.22 * lockFlash) * dialPartFade;
+        spindleRingMat.emissiveIntensity = 0.28 + 0.52 * lockFlash;
+        hourHandMat.opacity = (0.88 + 0.12 * lockFlash) * dialPartFade;
+        hourHandMat.emissiveIntensity = 0.34 + 0.68 * lockFlash;
+        minuteHandMat.opacity = (0.86 + 0.14 * lockFlash) * dialPartFade;
+        minuteHandMat.emissiveIntensity = 0.28 + 0.58 * lockFlash;
+        centerJewelMat.opacity = (0.9 + 0.1 * lockFlash) * dialPartFade;
+        centerJewelMat.emissiveIntensity = 0.52 + 0.85 * lockFlash;
 
         // Beat 4 fused steady golden-white beam shooting forward along -Z seamlessly into Stage 04
         const fusedTip = easeInOutCubic(smoothstep(0.56, 0.97, effP3));
