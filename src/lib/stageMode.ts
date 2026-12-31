@@ -55,11 +55,16 @@ export const stageMode = {
             behavior: 'instant',
           });
         } else if (!enabled && prevScrollY > vh * 0.5) {
-          // Turning off mid-journey = skip the film: spacer is already
-          // collapsed, so About is one screen below the hero — glide to it.
+          // Turning off mid-journey = skip the film. Spacer has collapsed,
+          // so About sits one screen below the hero: reset to top, then
+          // glide the short distance. No ScrollTrigger.refresh() here — it
+          // restores the old scroll position and cancels the glide.
           window.scrollTo({ top: 0, behavior: 'instant' });
-          ScrollTrigger.refresh();
-          window.scrollTo({ top: nextAboutTop, behavior: 'smooth' });
+          const aboutNow = document.getElementById('about');
+          if (aboutNow) {
+            aboutNow.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+          return;
         } else {
           window.scrollTo({ top: 0, behavior: 'instant' });
         }
@@ -182,6 +187,7 @@ export const journeyPlayer = {
       journeyStartY = window.scrollY >= journeyEndY - 4 ? 0 : window.scrollY;
       const remaining = (journeyEndY - journeyStartY) / journeyEndY;
       journeyDurationMs = Math.max(4000, 45000 * remaining);
+      window.scrollTo({ top: journeyStartY, behavior: 'instant' });
       journeyStartTime = performance.now();
       addJourneyInterruptListeners();
       setJourneyState('playing');
