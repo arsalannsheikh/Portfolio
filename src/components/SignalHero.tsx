@@ -1213,9 +1213,9 @@ export function SignalHero({ palette }: SignalHeroProps) {
           ref={gatewayMsgRef}
           aria-hidden="true"
           style={{ opacity: 0 }}
-          className="pointer-events-none absolute left-1/2 top-[46%] z-20 w-[min(300px,64vw)] -translate-x-1/2 -translate-y-1/2 text-center"
+          className="pointer-events-none absolute left-1/2 top-[46%] z-20 w-[min(230px,50vw)] -translate-x-1/2 -translate-y-1/2 px-2 text-center"
         >
-          <p className="text-base font-light leading-relaxed text-[#3A2408] sm:text-xl">
+          <p className="text-sm font-light leading-relaxed text-[#3A2408] sm:text-base">
             <span ref={gatewayTextRef} />
             <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-[#3A2408]/70" />
           </p>
