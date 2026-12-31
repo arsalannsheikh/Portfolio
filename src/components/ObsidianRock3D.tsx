@@ -1062,11 +1062,17 @@ const GATEWAY_VEIL_FRAGMENT = /* glsl */ `
     float innerBorder = exp(d * 7.2);
     float centerDist = length(p * vec2(0.85, 0.55));
 
-    // Gentle upward liquid-light caustics + concentric impact ripple when our signal pierces the gateway!
+    // Gentle upward liquid-light caustics + double harmonic resonance ripple centered behind the Us <-> Buyer duet
     float flow = sin(p.y * 3.6 - uTime * 1.5 + sin(p.x * 3.2 + uTime * 0.9) * 0.6) * 0.5 + 0.5;
-    float ripRadius = uRipple * 1.85;
-    float ripD = (centerDist - ripRadius) / 0.14;
-    float ripRing = exp(-(ripD * ripD)) * sin(uRipple * 3.1415926);
+    float ripCenterDist = length((p - vec2(0.0, 0.62)) * vec2(0.95, 0.72));
+    float ripRadiusA = uRipple * 1.75;
+    float ripDA = (ripCenterDist - ripRadiusA) / 0.12;
+    float ripEchoU = max(0.0, (uRipple - 0.18) / 0.82);
+    float ripRadiusB = ripEchoU * 1.45;
+    float ripDB = (ripCenterDist - ripRadiusB) / 0.1;
+    float ripRing =
+      exp(-(ripDA * ripDA)) * sin(uRipple * 3.1415926) +
+      0.55 * exp(-(ripDB * ripDB)) * sin(ripEchoU * 3.1415926) * step(0.01, uRipple);
 
     float openRadius = uPassOpen * 1.95;
     float openMask = smoothstep(openRadius - 0.18, openRadius + 0.16, centerDist);
@@ -1080,11 +1086,11 @@ const GATEWAY_VEIL_FRAGMENT = /* glsl */ `
     vec3 col =
       (mix(warmGold * 0.14, apricotGlow * 0.24, flow) * (0.30 + 0.45 * uActivate) +
         mix(warmGold, signalIce, 0.36) * innerBorder * (0.34 + 0.48 * uActivate) +
-        mix(apricotGlow, signalIce, 0.45) * ripRing * 0.72) *
+        mix(apricotGlow, signalIce, 0.48) * ripRing * 0.78) *
         openMask +
       apricotGlow * partRim * 0.55;
 
-    float veilAlpha = clamp((0.07 + innerBorder * 0.38 + uActivate * 0.10 + ripRing * 0.34) * openMask + partRim * 0.38, 0.0, 0.76) * uSceneFade;
+    float veilAlpha = clamp((0.07 + innerBorder * 0.38 + uActivate * 0.10 + ripRing * 0.38) * openMask + partRim * 0.38, 0.0, 0.78) * uSceneFade;
     gl_FragColor = vec4(col, veilAlpha);
   }
 `;
@@ -1650,84 +1656,79 @@ const TAIL_FRAGMENT = /* glsl */ `
   }
 `;
 
-const STAGE2_NOISE_TRAIL_VERTEX = /* glsl */ `
-  attribute float aAlong;
-  attribute float aCross;
-  attribute float aThermal;
-  varying float vAlong;
-  varying float vCross;
-  varying float vThermal;
-  varying float vViewDist;
+const DEFLECT_TAIL_VERTEX = /* glsl */ `
+  uniform float uTip;
+  varying vec2 vUv;
+  varying vec3 vViewNormal;
+  varying vec3 vViewDir;
 
   void main() {
-    vAlong = aAlong;
-    vCross = aCross;
-    vThermal = aThermal;
-    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-    vViewDist = length(mvPos.xyz);
+    vUv = uv;
+    float distBehindTip = max(0.0, uTip - uv.x);
+    float headTaper = smoothstep(0.0, 0.015, distBehindTip);
+    float wakeTaper = mix(0.32, 1.0, exp(-distBehindTip * 2.6));
+    float radiusScale = mix(0.28, 1.0, headTaper) * wakeTaper;
+
+    vec3 displaced = position + normal * (0.0280 * (radiusScale - 1.0));
+    vec4 mvPos = modelViewMatrix * vec4(displaced, 1.0);
+    vViewDir = -mvPos.xyz;
+    vViewNormal = normalize(normalMatrix * normal);
     gl_Position = projectionMatrix * mvPos;
   }
 `;
 
-const STAGE2_NOISE_TRAIL_FRAGMENT = /* glsl */ `
+const DEFLECT_TAIL_FRAGMENT = /* glsl */ `
+  uniform float uTip;
+  uniform float uTime;
   uniform float uFade;
-  varying float vAlong;
-  varying float vCross;
-  varying float vThermal;
-  varying float vViewDist;
+  varying vec2 vUv;
+  varying vec3 vViewNormal;
+  varying vec3 vViewDir;
 
   void main() {
-    float across = pow(max(0.0, 1.0 - abs(vCross)), 2.0);
-    float along = pow(max(0.0, vAlong), 1.45) * smoothstep(0.0, 0.08, vAlong);
-    float fog = exp(-vViewDist * 0.056) * smoothstep(0.7, 2.3, vViewDist);
+    float drawn = step(vUv.x, uTip);
+    float distBehind = max(0.0, uTip - vUv.x);
+    float headSoft = smoothstep(0.0, 0.008, distBehind);
+    float originFade = smoothstep(0.0, 0.06, vUv.x);
+    float wakeDecay = mix(0.28, 1.0, exp(-distBehind * 2.2));
+    float breakup =
+      (1.0 - smoothstep(0.72, 1.0, vUv.x)) *
+      (0.78 + 0.22 * sin(vUv.x * 46.0 - uTime * 3.8));
 
-    // Strictly dimmer than the hero blue signal (0.32, 1.02, 1.55) so only the hero triggers strong bloom
-    vec3 colFall = vec3(0.032, 0.07, 0.15);
-    vec3 colStall = vec3(0.07, 0.16, 0.32);
-    vec3 colRise = vec3(0.11, 0.34, 0.66);
+    float radial = clamp(abs(dot(normalize(vViewNormal), normalize(vViewDir))), 0.0, 1.0);
+    float safeRadial = max(radial, 0.0001);
+    float sheath = pow(safeRadial, 1.2);
+    float body = pow(safeRadial, 2.4);
+    float core = pow(safeRadial, 6.0);
 
-    vec3 col = mix(colFall, colStall, smoothstep(0.0, 0.4, vThermal));
-    col = mix(col, colRise, smoothstep(0.4, 1.0, vThermal));
+    float mask = drawn * headSoft * originFade * wakeDecay * breakup * sheath * uFade;
+    // Muted cobalt/slate plasma matching hero style, strictly dimmer than hero core (0.32, 0.88, 1.32)
+    vec3 colSheath = vec3(0.025, 0.14, 0.38);
+    vec3 colBody = vec3(0.075, 0.38, 0.76);
+    vec3 colCore = vec3(0.22, 0.62, 0.96);
+    vec3 col = colSheath * 0.95 + colBody * body * 0.88 + colCore * core * 0.9;
 
-    float alpha = across * along * fog * (0.3 + 0.56 * vThermal) * uFade;
-    gl_FragColor = vec4(col * alpha, alpha);
+    gl_FragColor = vec4(col * mask, mask * 0.92);
   }
 `;
 
-const STAGE2_NOISE_HEAD_VERTEX = /* glsl */ `
-  attribute float aSize;
-  attribute float aThermal;
-  uniform float uPixelRatio;
-  varying float vThermal;
-  varying float vViewDist;
+const DUET_BRIDGE_VERTEX = /* glsl */ `
+  uniform float uTip;
+  varying vec2 vUv;
+  varying vec3 vViewNormal;
+  varying vec3 vViewDir;
 
   void main() {
-    vThermal = aThermal;
-    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-    vViewDist = length(mvPos.xyz);
-    gl_PointSize = clamp(aSize * uPixelRatio * (240.0 / max(1.2, -mvPos.z)), 2.5, 38.0);
+    vUv = uv;
+    float distBehindTip = max(0.0, uTip - uv.x);
+    float headTaper = smoothstep(0.0, 0.025, distBehindTip);
+    float radiusScale = mix(0.35, 1.0, headTaper);
+
+    vec3 displaced = position + normal * (0.0143 * (radiusScale - 1.0));
+    vec4 mvPos = modelViewMatrix * vec4(displaced, 1.0);
+    vViewDir = -mvPos.xyz;
+    vViewNormal = normalize(normalMatrix * normal);
     gl_Position = projectionMatrix * mvPos;
-  }
-`;
-
-const STAGE2_NOISE_HEAD_FRAGMENT = /* glsl */ `
-  uniform sampler2D uMap;
-  uniform float uFade;
-  varying float vThermal;
-  varying float vViewDist;
-
-  void main() {
-    float mote = texture2D(uMap, gl_PointCoord).a;
-    float fog = exp(-vViewDist * 0.056) * smoothstep(0.7, 2.3, vViewDist);
-
-    vec3 colDim = vec3(0.075, 0.17, 0.34);
-    vec3 colRise = vec3(0.18, 0.48, 0.88);
-    vec3 col = mix(colDim, colRise, smoothstep(0.15, 0.9, vThermal));
-
-    // Falling downdrafts lose head glow and read as dim rain/static streaks
-    float alpha = mote * fog * smoothstep(0.1, 0.82, vThermal) * uFade * 0.82;
-    if (alpha < 0.002) discard;
-    gl_FragColor = vec4(col * alpha, alpha);
   }
 `;
 
@@ -2778,322 +2779,260 @@ export function ObsidianRock3D({
     stage2Halo.scale.set(0.11, 0.11, 1);
     stage2SparkGroup.add(stage2Halo);
 
-    // 5g. 3D Volumetric Convective Buoyancy Noise Parcels (native inside the storm clouds, zero 2D overlay!)
-    const MAX_S2_NOISE = 72;
-    const MOBILE_S2_NOISE = 24;
-    const NOISE_TRAIL_PTS = 14;
-    const NOISE_SEGMENTS = NOISE_TRAIL_PTS - 1;
+    // 5g. Act 1: 6 Forward-Flying Deflected 3D Competitor Trails (4 shown on mobile)
+    const DEFLECT_RADIUS = 0.028;
+    const DEFLECT_SEGS = 96;
+    const DEFLECT_RADIAL = 12;
+    const stage2DeflectedGroup = new THREE.Group();
+    stage2DeflectedGroup.visible = false;
+    stage2WorldGroup.add(stage2DeflectedGroup);
 
-    const stage2NoiseGroup = new THREE.Group();
-    stage2NoiseGroup.visible = false;
-    stage2WorldGroup.add(stage2NoiseGroup);
+    const deflectedSpecs: Array<{
+      startP: number;
+      endP: number;
+      pts: [number, number, number][];
+    }> = [
+      {
+        startP: 0.0,
+        endP: 0.2,
+        pts: [
+          [-0.55, -3.65, -3.8],
+          [-0.78, -3.05, -7.2],
+          [-1.85, -3.42, -10.4],
+          [-2.72, -4.15, -12.6],
+        ],
+      },
+      {
+        startP: 0.015,
+        endP: 0.23,
+        pts: [
+          [0.62, -3.55, -4.4],
+          [1.02, -2.72, -8.2],
+          [2.1, -3.05, -11.5],
+          [2.98, -3.85, -13.8],
+        ],
+      },
+      {
+        startP: 0.05,
+        endP: 0.28,
+        pts: [
+          [-0.38, -2.85, -7.6],
+          [-0.74, -1.72, -11.4],
+          [-1.78, -1.96, -14.6],
+          [-2.62, -2.78, -16.8],
+        ],
+      },
+      {
+        startP: 0.08,
+        endP: 0.32,
+        pts: [
+          [0.5, -2.4, -9.2],
+          [0.86, -1.32, -13.2],
+          [1.88, -1.64, -16.4],
+          [2.74, -2.48, -18.5],
+        ],
+      },
+      {
+        startP: 0.025,
+        endP: 0.26,
+        pts: [
+          [-1.12, -3.25, -5.8],
+          [-1.62, -2.35, -9.8],
+          [-2.9, -2.68, -13.2],
+          [-4.05, -3.52, -15.4],
+        ],
+      },
+      {
+        startP: 0.11,
+        endP: 0.35,
+        pts: [
+          [1.02, -1.95, -11.0],
+          [1.42, -0.92, -15.0],
+          [2.7, -1.2, -18.2],
+          [3.8, -2.05, -20.4],
+        ],
+      },
+    ];
 
-    interface S2NoiseParcel {
-      x: number;
-      y: number;
-      z: number;
-      vx: number;
-      vy: number;
-      vz: number;
-      baseX: number;
-      baseZ: number;
-      floorY: number;
-      capY: number;
-      buoyancy: number;
-      drag: number;
-      shearX: number;
-      shearZ: number;
-      cooled: number;
-      size: number;
-      ribbonWidth: number;
-      seed: number;
-      trailX: Float32Array;
-      trailY: Float32Array;
-      trailZ: Float32Array;
-      trailHead: number;
-      trailCount: number;
-    }
+    const stage2DeflectedTrails = deflectedSpecs.map((spec) => {
+      const curve = new THREE.CatmullRomCurve3(
+        spec.pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
+        false,
+        'centripetal',
+        0.5,
+      );
+      const geo = new THREE.TubeGeometry(
+        curve,
+        DEFLECT_SEGS,
+        DEFLECT_RADIUS,
+        DEFLECT_RADIAL,
+        false,
+      );
+      geo.setDrawRange(0, 0);
+      stage2Disposables.push(geo);
 
-    function s2NoiseHash(seed: number): number {
-      const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
-      return s - Math.floor(s);
-    }
+      const mat = new THREE.ShaderMaterial({
+        vertexShader: DEFLECT_TAIL_VERTEX,
+        fragmentShader: DEFLECT_TAIL_FRAGMENT,
+        uniforms: {
+          uTip: { value: 0 },
+          uTime: { value: 0 },
+          uFade: { value: 0 },
+        },
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      stage2Mats.push(mat);
 
-    function s2ResetNoiseTrail(p: S2NoiseParcel) {
-      p.trailHead = 0;
-      p.trailCount = 1;
-      p.trailX[0] = p.x;
-      p.trailY[0] = p.y;
-      p.trailZ[0] = p.z;
-    }
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.renderOrder = 4;
+      mesh.visible = false;
+      stage2DeflectedGroup.add(mesh);
 
-    function s2RecordNoiseTrail(p: S2NoiseParcel) {
-      p.trailHead = (p.trailHead + 1) % NOISE_TRAIL_PTS;
-      p.trailX[p.trailHead] = p.x;
-      p.trailY[p.trailHead] = p.y;
-      p.trailZ[p.trailHead] = p.z;
-      if (p.trailCount < NOISE_TRAIL_PTS) {
-        p.trailCount += 1;
-      }
-    }
+      const headMat = new THREE.SpriteMaterial({
+        map: softMoteTex,
+        color: new THREE.Color('#38BDF8'),
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        depthTest: true,
+      });
+      stage2Mats.push(headMat);
+      const head = new THREE.Sprite(headMat);
+      head.scale.set(0.085, 0.085, 1);
+      head.renderOrder = 5;
+      head.visible = false;
+      stage2DeflectedGroup.add(head);
 
-    function s2RespawnNoiseParcel(p: S2NoiseParcel, seedShift: number, startY?: number) {
-      const r1 = s2NoiseHash(p.seed + seedShift + 1.7);
-      const r2 = s2NoiseHash(p.seed + seedShift + 6.3);
-      const r3 = s2NoiseHash(p.seed + seedShift + 11.9);
-      const r4 = s2NoiseHash(p.seed + seedShift + 17.5);
-      p.x = p.baseX + (r1 - 0.5) * 0.55;
-      p.z = p.baseZ + (r2 - 0.5) * 0.7;
-      p.y = startY !== undefined ? startY : p.floorY + r3 * 0.65;
-      p.vx = (r2 - 0.5) * 0.22;
-      p.vy = 0.75 + r4 * 1.05;
-      p.vz = (r1 - 0.5) * 0.18;
-      p.cooled = 0;
-      s2ResetNoiseTrail(p);
-    }
-
-    function s2StepNoiseParcel(p: S2NoiseParcel, dt: number, elapsed: number) {
-      const distBelow = p.capY - p.y;
-      let ax = 0;
-      let ay = 0;
-      let az = 0;
-
-      // Below cap: positive Archimedes buoyancy lifts upward.
-      // Approaching/at cap: cold stable air cools the parcel, reverses buoyancy downward,
-      // and applies outward 3D wind shear along the inversion lid (anvil spread).
-      if (distBelow < 0.78) {
-        const capProx = Math.max(0, Math.min(1, (0.78 - distBelow) / 0.78));
-        p.cooled = Math.min(1, p.cooled + dt * (1.25 + capProx * 2.6));
-        const shearBand = Math.exp(-Math.pow((distBelow - 0.1) / 0.42, 2));
-        const shearMag = 0.45 * capProx + shearBand * 1.25;
-        ax += p.shearX * shearMag;
-        az += p.shearZ * shearMag;
-        if (distBelow < 0) {
-          ay -= 1.8 + -distBelow * 4.5;
-        }
-      } else if (p.cooled > 0) {
-        p.cooled = Math.min(1, p.cooled + dt * 0.32);
-      }
-
-      // Net buoyancy: upward when warm, downward downdraft/rain when cooled
-      const netBuoyancy = p.buoyancy * (1 - p.cooled * 1.48) - p.cooled * 1.35;
-      ay += netBuoyancy;
-
-      // Mild 3D atmospheric crosswind turbulence
-      ax +=
-        Math.sin(p.y * 1.8 + elapsed * 0.85 + p.seed) * 0.24 +
-        Math.cos(p.z * 0.65 - elapsed * 0.55 + p.seed * 1.3) * 0.12;
-      az += Math.sin(p.x * 1.4 + elapsed * 0.62 + p.seed * 0.9) * 0.16;
-
-      // Quadratic aerodynamic drag: F_d = -k * v * |v|
-      const speed = Math.hypot(p.vx, p.vy, p.vz);
-      ax -= p.drag * p.vx * speed;
-      ay -= p.drag * p.vy * speed;
-      az -= p.drag * p.vz * speed;
-
-      // Semi-implicit Euler
-      p.vx += ax * dt;
-      p.vy += ay * dt;
-      p.vz += az * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.z += p.vz * dt;
-    }
-
-    const stage2NoiseParcels: S2NoiseParcel[] = [];
-    for (let i = 0; i < MAX_S2_NOISE; i += 1) {
-      const seed = i * 9.317 + 4.11;
-      const isInnerSet = i < MOBILE_S2_NOISE;
-      const uFrac = isInnerSet
-        ? i / MOBILE_S2_NOISE
-        : (i - MOBILE_S2_NOISE) / (MAX_S2_NOISE - MOBILE_S2_NOISE);
-      const uZ = 0.02 + uFrac * 0.5 + (s2NoiseHash(seed + 1.2) - 0.5) * 0.03;
-      stage2Curve.getPointAt(Math.max(0.02, Math.min(0.55, uZ)), sampleTmp);
-
-      const side = i % 2 === 0 ? -1 : 1;
-      const dxMag = isInnerSet
-        ? 0.48 + s2NoiseHash(seed + 2.7) * 1.42
-        : 1.1 + s2NoiseHash(seed + 3.4) * 2.5;
-      const baseX = sampleTmp.x + side * dxMag;
-      const baseZ = sampleTmp.z + (s2NoiseHash(seed + 4.9) - 0.5) * 1.6;
-      const floorY = Math.min(-4.7, sampleTmp.y - 2.4);
-      const capY =
-        baseZ > -10.5
-          ? Math.min(-0.18, sampleTmp.y + 1.45 + s2NoiseHash(seed + 6.1) * 0.9)
-          : -0.25 + (s2NoiseHash(seed + 7.2) - 0.5) * 0.5;
-
-      const shearX = side * (0.95 + s2NoiseHash(seed + 8.3) * 0.9);
-      const shearZ = (s2NoiseHash(seed + 9.4) - 0.5) * 0.65;
-
-      const parcel: S2NoiseParcel = {
-        x: baseX,
-        y: floorY,
-        z: baseZ,
-        vx: 0,
-        vy: 1.0,
-        vz: 0,
-        baseX,
-        baseZ,
-        floorY,
-        capY,
-        buoyancy: 1.45 + s2NoiseHash(seed + 10.5) * 1.15,
-        drag: 0.55 + s2NoiseHash(seed + 12.1) * 0.45,
-        shearX,
-        shearZ,
-        cooled: 0,
-        size: isInnerSet
-          ? 0.28 + s2NoiseHash(seed + 14.2) * 0.16
-          : 0.3 + s2NoiseHash(seed + 14.2) * 0.18,
-        ribbonWidth: isInnerSet
-          ? 0.04 + s2NoiseHash(seed + 15.8) * 0.024
-          : 0.044 + s2NoiseHash(seed + 15.8) * 0.028,
-        seed,
-        trailX: new Float32Array(NOISE_TRAIL_PTS),
-        trailY: new Float32Array(NOISE_TRAIL_PTS),
-        trailZ: new Float32Array(NOISE_TRAIL_PTS),
-        trailHead: 0,
-        trailCount: 0,
+      return {
+        startP: spec.startP,
+        endP: spec.endP,
+        curve,
+        geo,
+        mat,
+        mesh,
+        head,
+        headMat,
       };
+    });
+    const s2DeflectTmp = new THREE.Vector3();
 
-      const startY =
-        floorY + s2NoiseHash(seed + 18.6) * Math.max(0.8, capY - floorY - 0.25);
-      s2RespawnNoiseParcel(parcel, 0, startY);
+    // 5h. Act 3: Inside Glass Gateway — Us (cool cyan) arrives, harmonic bridge arcs across, dormant Buyer wakes (warm gold)
+    const gatewayDuetGroup = new THREE.Group();
+    gatewayDuetGroup.position.set(0, 0.72, 0.06);
+    gatewayDuetGroup.visible = false;
+    gatewayGroup.add(gatewayDuetGroup);
 
-      // Deterministic warmup so frame 0 shows a natural mix of rising, stalling, shearing & falling streaks
-      const warmupSteps = 45 + Math.floor(s2NoiseHash(seed + 22.4) * 50);
-      for (let st = 0; st < warmupSteps; st += 1) {
-        s2StepNoiseParcel(parcel, 0.03, st * 0.03);
-        if (parcel.y < parcel.floorY - 0.35 && parcel.cooled > 0.35) {
-          s2RespawnNoiseParcel(parcel, st * 0.71);
-        }
-        if (st >= warmupSteps - NOISE_TRAIL_PTS) {
-          s2RecordNoiseTrail(parcel);
-        }
-      }
-      if (parcel.trailCount === 0) {
-        s2RecordNoiseTrail(parcel);
-      }
+    // Left node: Us
+    const duetUsNode = new THREE.Group();
+    duetUsNode.position.set(-0.36, 0, 0);
+    gatewayDuetGroup.add(duetUsNode);
+    const duetUsCoreMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.34, 1.05, 1.52),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    stage2Mats.push(duetUsCoreMat);
+    const duetUsCore = new THREE.Mesh(coreBallGeo, duetUsCoreMat);
+    duetUsCore.scale.setScalar(1.35);
+    duetUsCore.renderOrder = 7;
+    duetUsNode.add(duetUsCore);
 
-      stage2NoiseParcels.push(parcel);
-    }
+    const duetUsHaloMat = new THREE.SpriteMaterial({
+      map: softMoteTex,
+      color: new THREE.Color('#38BDF8'),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: false,
+    });
+    stage2Mats.push(duetUsHaloMat);
+    const duetUsHalo = new THREE.Sprite(duetUsHaloMat);
+    duetUsHalo.scale.set(0.26, 0.26, 1);
+    duetUsHalo.renderOrder = 7;
+    duetUsNode.add(duetUsHalo);
 
-    // Draw Call 1: Camera-facing 3D volumetric noise trail ribbons (preallocated, zero GC)
-    const trailVertCount = MAX_S2_NOISE * NOISE_TRAIL_PTS * 2;
-    const trailPosArr = new Float32Array(trailVertCount * 3);
-    const trailAlongArr = new Float32Array(trailVertCount);
-    const trailCrossArr = new Float32Array(trailVertCount);
-    const trailThermalArr = new Float32Array(trailVertCount);
-    const trailIdxArr = new Uint16Array(MAX_S2_NOISE * NOISE_SEGMENTS * 6);
+    // Right node: Buyer (starts dormant amber ember, wakes warm gold)
+    const duetBuyerNode = new THREE.Group();
+    duetBuyerNode.position.set(0.36, 0, 0);
+    gatewayDuetGroup.add(duetBuyerNode);
+    const duetBuyerCoreMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.42, 0.26, 0.09),
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+    });
+    stage2Mats.push(duetBuyerCoreMat);
+    const duetBuyerCore = new THREE.Mesh(coreBallGeo, duetBuyerCoreMat);
+    duetBuyerCore.scale.setScalar(1.35);
+    duetBuyerCore.renderOrder = 7;
+    duetBuyerNode.add(duetBuyerCore);
 
-    for (let i = 0; i < MAX_S2_NOISE; i += 1) {
-      const vBase = i * NOISE_TRAIL_PTS * 2;
-      const idxBase = i * NOISE_SEGMENTS * 6;
-      for (let s = 0; s < NOISE_TRAIL_PTS; s += 1) {
-        const alongVal = s / NOISE_SEGMENTS;
-        const lv = vBase + s * 2;
-        const rv = lv + 1;
-        trailAlongArr[lv] = alongVal;
-        trailAlongArr[rv] = alongVal;
-        trailCrossArr[lv] = -1;
-        trailCrossArr[rv] = 1;
-      }
-      for (let s = 0; s < NOISE_SEGMENTS; s += 1) {
-        const v0 = vBase + s * 2;
-        const v1 = v0 + 1;
-        const v2 = v0 + 2;
-        const v3 = v0 + 3;
-        const o = idxBase + s * 6;
-        trailIdxArr[o] = v0;
-        trailIdxArr[o + 1] = v2;
-        trailIdxArr[o + 2] = v1;
-        trailIdxArr[o + 3] = v1;
-        trailIdxArr[o + 4] = v2;
-        trailIdxArr[o + 5] = v3;
-      }
-    }
+    const duetBuyerHaloMat = new THREE.SpriteMaterial({
+      map: softMoteTex,
+      color: new THREE.Color('#F59E0B'),
+      transparent: true,
+      opacity: 0.18,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: false,
+    });
+    stage2Mats.push(duetBuyerHaloMat);
+    const duetBuyerHalo = new THREE.Sprite(duetBuyerHaloMat);
+    duetBuyerHalo.scale.set(0.13, 0.13, 1);
+    duetBuyerHalo.renderOrder = 7;
+    duetBuyerNode.add(duetBuyerHalo);
 
-    const stage2NoiseTrailGeo = new THREE.BufferGeometry();
-    const s2TrailPosAttr = new THREE.BufferAttribute(trailPosArr, 3);
-    s2TrailPosAttr.setUsage(THREE.DynamicDrawUsage);
-    const s2TrailThermalAttr = new THREE.BufferAttribute(trailThermalArr, 1);
-    s2TrailThermalAttr.setUsage(THREE.DynamicDrawUsage);
-    stage2NoiseTrailGeo.setAttribute('position', s2TrailPosAttr);
-    stage2NoiseTrailGeo.setAttribute('aAlong', new THREE.BufferAttribute(trailAlongArr, 1));
-    stage2NoiseTrailGeo.setAttribute('aCross', new THREE.BufferAttribute(trailCrossArr, 1));
-    stage2NoiseTrailGeo.setAttribute('aThermal', s2TrailThermalAttr);
-    stage2NoiseTrailGeo.setIndex(new THREE.BufferAttribute(trailIdxArr, 1));
-    stage2Disposables.push(stage2NoiseTrailGeo);
+    // Harmonic bridge arc connecting Us -> Buyer inside the upper gateway arch
+    const DUET_BRIDGE_SEGS = 48;
+    const DUET_BRIDGE_RADIAL = 12;
+    const DUET_BRIDGE_RADIUS = TAIL_BASE_RADIUS * 0.42;
+    const duetBridgeCurve = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(-0.36, 0, 0),
+        new THREE.Vector3(0, 0.15, 0.03),
+        new THREE.Vector3(0.36, 0, 0),
+      ],
+      false,
+      'centripetal',
+      0.5,
+    );
+    const duetBridgeGeo = new THREE.TubeGeometry(
+      duetBridgeCurve,
+      DUET_BRIDGE_SEGS,
+      DUET_BRIDGE_RADIUS,
+      DUET_BRIDGE_RADIAL,
+      false,
+    );
+    duetBridgeGeo.setDrawRange(0, 0);
+    stage2Disposables.push(duetBridgeGeo);
 
-    const stage2NoiseTrailMat = new THREE.ShaderMaterial({
-      vertexShader: STAGE2_NOISE_TRAIL_VERTEX,
-      fragmentShader: STAGE2_NOISE_TRAIL_FRAGMENT,
+    const duetBridgeMat = new THREE.ShaderMaterial({
+      vertexShader: DUET_BRIDGE_VERTEX,
+      fragmentShader: TAIL_FRAGMENT,
       uniforms: {
+        uTip: { value: 0 },
+        uWarmth: { value: 0 },
+        uTime: { value: 0 },
+        uHeroU: { value: 0.45 },
         uFade: { value: 0 },
       },
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      depthTest: true,
-      side: THREE.DoubleSide,
+      depthTest: false,
     });
-    stage2Mats.push(stage2NoiseTrailMat);
+    stage2Mats.push(duetBridgeMat);
 
-    const stage2NoiseTrailMesh = new THREE.Mesh(
-      stage2NoiseTrailGeo,
-      stage2NoiseTrailMat,
-    );
-    stage2NoiseTrailMesh.renderOrder = 4;
-    stage2NoiseTrailMesh.frustumCulled = false;
-    stage2NoiseGroup.add(stage2NoiseTrailMesh);
+    const duetBridgeMesh = new THREE.Mesh(duetBridgeGeo, duetBridgeMat);
+    duetBridgeMesh.renderOrder = 7;
+    duetBridgeMesh.visible = false;
+    gatewayDuetGroup.add(duetBridgeMesh);
 
-    // Draw Call 2: Soft perspective-attenuated noise head glow points
-    const headPosArr = new Float32Array(MAX_S2_NOISE * 3);
-    const headSizeArr = new Float32Array(MAX_S2_NOISE);
-    const headThermalArr = new Float32Array(MAX_S2_NOISE);
-    for (let i = 0; i < MAX_S2_NOISE; i += 1) {
-      headSizeArr[i] = stage2NoiseParcels[i].size;
-    }
-
-    const stage2NoiseHeadGeo = new THREE.BufferGeometry();
-    const s2HeadPosAttr = new THREE.BufferAttribute(headPosArr, 3);
-    s2HeadPosAttr.setUsage(THREE.DynamicDrawUsage);
-    const s2HeadThermalAttr = new THREE.BufferAttribute(headThermalArr, 1);
-    s2HeadThermalAttr.setUsage(THREE.DynamicDrawUsage);
-    stage2NoiseHeadGeo.setAttribute('position', s2HeadPosAttr);
-    stage2NoiseHeadGeo.setAttribute('aSize', new THREE.BufferAttribute(headSizeArr, 1));
-    stage2NoiseHeadGeo.setAttribute('aThermal', s2HeadThermalAttr);
-    stage2Disposables.push(stage2NoiseHeadGeo);
-
-    const stage2NoiseHeadMat = new THREE.ShaderMaterial({
-      vertexShader: STAGE2_NOISE_HEAD_VERTEX,
-      fragmentShader: STAGE2_NOISE_HEAD_FRAGMENT,
-      uniforms: {
-        uMap: { value: softMoteTex },
-        uFade: { value: 0 },
-        uPixelRatio: { value: renderer.getPixelRatio() },
-      },
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      depthTest: true,
-    });
-    stage2Mats.push(stage2NoiseHeadMat);
-
-    const stage2NoiseHeadMesh = new THREE.Points(
-      stage2NoiseHeadGeo,
-      stage2NoiseHeadMat,
-    );
-    stage2NoiseHeadMesh.renderOrder = 5;
-    stage2NoiseHeadMesh.frustumCulled = false;
-    stage2NoiseGroup.add(stage2NoiseHeadMesh);
-
-    // Scratch vectors allocated once outside renderFrame for zero-GC ribbon billboarding
-    const s2NoisePt = new THREE.Vector3();
-    const s2NoisePrev = new THREE.Vector3();
-    const s2NoiseNext = new THREE.Vector3();
-    const s2NoiseTan = new THREE.Vector3();
-    const s2NoiseToCam = new THREE.Vector3();
-    const s2NoiseSide = new THREE.Vector3();
 
     // 6. NEW UNIVERSE — Stage 03: Convert (Option A: Sweeping Foreground-to-Ring Embrace, 1 Slow Scroll-Driven Turn, Warm Golden-Dusk Studio)
     const stage3WorldGroup = new THREE.Group();
@@ -4808,7 +4747,7 @@ export function ObsidianRock3D({
         const floatBob = s.reducedMotion ? 0 : Math.sin(elapsedSec * 0.85) * 0.08 * (1 - alignT * 0.5);
         gatewayGroup.visible = gatewayReveal > 0.006;
         gatewayGroup.scale.setScalar(
-          isMobile ? 0.48 + 0.52 * smoothstep(0.86, 0.94, p2) : 1.0,
+          isMobile ? 0.8 + 0.2 * smoothstep(0.86, 0.94, p2) : 1.0,
         );
         gatewayGroup.position.set(
           gatewayCenterPos.x,
@@ -4839,11 +4778,12 @@ export function ObsidianRock3D({
         sunbeamMat.uniforms.uAltitude.value = altitude;
         sunbeamMat.uniforms.uSceneFade.value = gatewayReveal;
 
-        // Hero signal spark & plasma ribbon visible continuously through the parting Glass Gateway!
+        // Hero signal spark cross-fades cleanly into the gateway's Us node as it arrives (p2 = 0.64 -> 0.70)
         stage2SparkGroup.position.copy(stage2SparkVec);
+        const s2ArrivalLockout = s.reducedMotion ? 0 : smoothstep(0.64, 0.7, p2);
         const s2DotAlpha = s.reducedMotion
           ? 1
-          : s2EnterFade * (1 - smoothstep(0.92, 0.985, p2));
+          : s2EnterFade * (1 - s2ArrivalLockout) * (1 - smoothstep(0.92, 0.985, p2));
         stage2SparkGroup.visible = s2DotAlpha > 0.005;
         stage2CoreMat.color.setRGB(
           0.32 + altitude * 1.02,
@@ -4862,111 +4802,74 @@ export function ObsidianRock3D({
         stage2RibbonMesh.visible =
           stage2RunT > 0.004 && s2EnterFade * cloudExit > 0.02;
 
-        // 3D Volumetric Convective Buoyancy Noise (lives natively inside the storm clouds)
-        const noiseActive = !s.reducedMotion && p2 < 0.58;
-        const noiseFade =
-          s2EnterFade * (1 - smoothstep(0.36, 0.54, p2)) * cloudExit;
-        stage2NoiseGroup.visible = noiseActive && noiseFade > 0.005;
-
-        if (stage2NoiseGroup.visible) {
-          const activeCount = isMobile ? MOBILE_S2_NOISE : MAX_S2_NOISE;
-          const substeps = 2;
-          const subDt = dt / substeps;
-          const camPos = camera.position;
-
-          for (let i = 0; i < activeCount; i += 1) {
-            const p = stage2NoiseParcels[i];
-            for (let sub = 0; sub < substeps; sub += 1) {
-              s2StepNoiseParcel(p, subDt, elapsedSec);
+        // Act 1: 6 Forward-Flying Deflected 3D Competitor Trails (4 on mobile)
+        const activeDeflectedCount = isMobile ? 4 : stage2DeflectedTrails.length;
+        stage2DeflectedGroup.visible = !s.reducedMotion && p2 < 0.46;
+        if (stage2DeflectedGroup.visible) {
+          for (let i = 0; i < stage2DeflectedTrails.length; i += 1) {
+            const dtItem = stage2DeflectedTrails[i];
+            if (i >= activeDeflectedCount) {
+              dtItem.mesh.visible = false;
+              dtItem.head.visible = false;
+              continue;
             }
-            s2RecordNoiseTrail(p);
+            const tip = smoothstep(dtItem.startP, dtItem.endP, p2);
+            const trailFade =
+              s2EnterFade *
+              (1 - smoothstep(dtItem.endP - 0.02, dtItem.endP + 0.07, p2)) *
+              (1 - smoothstep(0.34, 0.44, p2));
 
-            // Recycle cooled falling parcels back from lower storm only while below cloud ceiling
-            if (p.y < p.floorY - 0.35 && p.cooled > 0.35 && altitude < 0.55) {
-              s2RespawnNoiseParcel(p, elapsedSec * 0.67 + i * 0.31);
-            }
+            const drawSegs = Math.floor(tip * DEFLECT_SEGS);
+            dtItem.geo.setDrawRange(0, drawSegs * DEFLECT_RADIAL * 6);
+            dtItem.mat.uniforms.uTip.value = tip;
+            dtItem.mat.uniforms.uTime.value = elapsedSec;
+            dtItem.mat.uniforms.uFade.value = trailFade;
+            dtItem.mesh.visible = tip > 0.005 && trailFade > 0.005;
 
-            // Thermal factor: 1.0 rising warmly -> 0.4 stalling/shearing -> 0.0 cooled/falling
-            const thermal = Math.max(0, Math.min(1, 1 - p.cooled * 0.92));
-
-            // Update head point buffer
-            const hBase = i * 3;
-            headPosArr[hBase] = p.x;
-            headPosArr[hBase + 1] = p.y;
-            headPosArr[hBase + 2] = p.z;
-            headThermalArr[i] = thermal;
-
-            // Update camera-facing ribbon vertices (tail s=0 -> head s=NOISE_TRAIL_PTS-1)
-            const vBase = i * NOISE_TRAIL_PTS * 2;
-            const validCount = p.trailCount;
-            const oldestIdx =
-              (p.trailHead - (validCount - 1) + NOISE_TRAIL_PTS) % NOISE_TRAIL_PTS;
-
-            for (let sIdx = 0; sIdx < NOISE_TRAIL_PTS; sIdx += 1) {
-              const offsetFromTail = sIdx - (NOISE_TRAIL_PTS - validCount);
-              const rIdx =
-                offsetFromTail <= 0
-                  ? oldestIdx
-                  : (oldestIdx + offsetFromTail) % NOISE_TRAIL_PTS;
-              const px = p.trailX[rIdx];
-              const py = p.trailY[rIdx];
-              const pz = p.trailZ[rIdx];
-              s2NoisePt.set(px, py, pz);
-
-              const prevOffset = Math.max(0, offsetFromTail - 1);
-              const nextOffset = Math.min(validCount - 1, Math.max(0, offsetFromTail) + 1);
-              const prevR = (oldestIdx + prevOffset) % NOISE_TRAIL_PTS;
-              const nextR = (oldestIdx + nextOffset) % NOISE_TRAIL_PTS;
-              s2NoisePrev.set(p.trailX[prevR], p.trailY[prevR], p.trailZ[prevR]);
-              s2NoiseNext.set(p.trailX[nextR], p.trailY[nextR], p.trailZ[nextR]);
-
-              s2NoiseTan.subVectors(s2NoiseNext, s2NoisePrev);
-              if (s2NoiseTan.lengthSq() < 1e-6) {
-                s2NoiseTan.set(0, 1, 0);
-              } else {
-                s2NoiseTan.normalize();
-              }
-
-              s2NoiseToCam.subVectors(camPos, s2NoisePt);
-              if (s2NoiseToCam.lengthSq() < 1e-6) {
-                s2NoiseToCam.set(0, 0, 1);
-              } else {
-                s2NoiseToCam.normalize();
-              }
-
-              s2NoiseSide.crossVectors(s2NoiseTan, s2NoiseToCam);
-              if (s2NoiseSide.lengthSq() < 1e-6) {
-                s2NoiseSide.set(1, 0, 0);
-              } else {
-                s2NoiseSide.normalize();
-              }
-
-              const alongFrac = sIdx / NOISE_SEGMENTS;
-              const hw = p.ribbonWidth * (0.28 + 0.72 * alongFrac);
-              const vPtr = (vBase + sIdx * 2) * 3;
-              const thPtr = vBase + sIdx * 2;
-
-              trailPosArr[vPtr] = px - s2NoiseSide.x * hw;
-              trailPosArr[vPtr + 1] = py - s2NoiseSide.y * hw;
-              trailPosArr[vPtr + 2] = pz - s2NoiseSide.z * hw;
-              trailPosArr[vPtr + 3] = px + s2NoiseSide.x * hw;
-              trailPosArr[vPtr + 4] = py + s2NoiseSide.y * hw;
-              trailPosArr[vPtr + 5] = pz + s2NoiseSide.z * hw;
-
-              trailThermalArr[thPtr] = thermal;
-              trailThermalArr[thPtr + 1] = thermal;
+            const headAlive =
+              smoothstep(0.02, 0.12, tip) *
+              (1 - smoothstep(0.58, 0.92, tip)) *
+              trailFade;
+            dtItem.head.visible = headAlive > 0.005;
+            if (dtItem.head.visible) {
+              dtItem.curve.getPointAt(Math.min(0.995, tip), s2DeflectTmp);
+              dtItem.head.position.copy(s2DeflectTmp);
+              dtItem.headMat.opacity = 0.42 * headAlive;
             }
           }
+        }
 
-          stage2NoiseTrailGeo.setDrawRange(0, activeCount * NOISE_SEGMENTS * 6);
-          stage2NoiseHeadGeo.setDrawRange(0, activeCount);
-          s2TrailPosAttr.needsUpdate = true;
-          s2TrailThermalAttr.needsUpdate = true;
-          s2HeadPosAttr.needsUpdate = true;
-          s2HeadThermalAttr.needsUpdate = true;
-          stage2NoiseTrailMat.uniforms.uFade.value = noiseFade;
-          stage2NoiseHeadMat.uniforms.uFade.value = noiseFade;
-          stage2NoiseHeadMat.uniforms.uPixelRatio.value = renderer.getPixelRatio();
+        // Act 3: Inside Glass Gateway — Us arrives (cyan), harmonic bridge connects, dormant Buyer wakes (warm gold)
+        const duetExit = (1 - smoothstep(0.89, 0.95, p2)) * gatewayReveal;
+        const duetShow = !s.reducedMotion && p2 > 0.5 && duetExit > 0.006;
+        gatewayDuetGroup.visible = duetShow;
+        if (duetShow) {
+          const usArrive = smoothstep(0.63, 0.69, p2) * duetExit;
+          const bridgeTip = smoothstep(0.67, 0.76, p2);
+          const buyerWake = easeInOutCubic(smoothstep(0.73, 0.81, p2));
+          const buyerBreath = 1 + Math.sin(elapsedSec * 2.8) * 0.06 * buyerWake;
+
+          duetUsCoreMat.opacity = usArrive;
+          duetUsHaloMat.opacity = usArrive * 0.72;
+          duetUsHalo.scale.setScalar(0.24 + 0.04 * buyerWake);
+
+          const dormantFade = smoothstep(0.52, 0.58, p2) * duetExit;
+          duetBuyerCoreMat.color.setRGB(
+            0.42 + (1.38 - 0.42) * buyerWake,
+            0.26 + (0.92 - 0.26) * buyerWake,
+            0.09 + (0.3 - 0.09) * buyerWake,
+          );
+          duetBuyerCoreMat.opacity = (0.24 + 0.76 * buyerWake) * dormantFade;
+          duetBuyerHaloMat.opacity = (0.18 + 0.68 * buyerWake) * dormantFade;
+          duetBuyerHalo.scale.setScalar((0.13 + 0.17 * buyerWake) * buyerBreath);
+
+          const bridgeDraw = Math.floor(bridgeTip * DUET_BRIDGE_SEGS);
+          duetBridgeGeo.setDrawRange(0, bridgeDraw * DUET_BRIDGE_RADIAL * 6);
+          duetBridgeMat.uniforms.uTip.value = bridgeTip;
+          duetBridgeMat.uniforms.uWarmth.value = buyerWake;
+          duetBridgeMat.uniforms.uTime.value = elapsedSec;
+          duetBridgeMat.uniforms.uFade.value = duetExit * smoothstep(0.66, 0.7, p2);
+          duetBridgeMesh.visible = bridgeTip > 0.008 && duetExit > 0.01;
         }
       }
 

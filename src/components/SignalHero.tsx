@@ -241,6 +241,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
   const gatewayMarkerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const gatewayMsgRef = useRef<HTMLDivElement>(null);
   const gatewayTextRef = useRef<HTMLSpanElement>(null);
+  const gatewayCaretRef = useRef<HTMLSpanElement>(null);
   const gatewayReplyRef = useRef<HTMLDivElement>(null);
   const gatewayLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const gatewayPillRefs = useRef<(HTMLSpanElement | null)[]>([]);
@@ -718,25 +719,35 @@ export function SignalHero({ palette }: SignalHeroProps) {
         });
 
 
-        // Message materializes inside the gateway glass.
+        // Dark-frosted optical signal-lock card inside the lower half of the gateway glass.
         if (gatewayMsgRef.current && gatewayTextRef.current) {
           const msg = 'Saw your team just expanded into DACH. Worth a short intro?';
-          const typeP = inStage2 ? Math.max(0, Math.min(1, (p2 - 0.58) / 0.20)) : 0;
+          const typeP = inStage2 ? Math.max(0, Math.min(1, (p2 - 0.61) / 0.14)) : 0;
           const chars = Math.floor(typeP * msg.length);
           const shown = msg.slice(0, chars);
-          if (gatewayTextRef.current.textContent !== shown)
+          if (gatewayTextRef.current.textContent !== shown) {
             gatewayTextRef.current.textContent = shown;
-          const fade = inStage2
-            ? smoothstep01(0.56, 0.60, p2) * (1 - smoothstep01(0.86, 0.90, p2))
+          }
+          if (gatewayCaretRef.current) {
+            const showCaret = typeP > 0.01 && typeP < 0.995;
+            gatewayCaretRef.current.style.opacity = showCaret ? '1' : '0';
+          }
+          const vhScale =
+            window.innerWidth < 640
+              ? Math.min(1, window.innerHeight / 780)
+              : Math.min(1, window.innerHeight / 760);
+          const cardFade = inStage2
+            ? smoothstep01(0.57, 0.62, p2) * (1 - smoothstep01(0.855, 0.895, p2))
             : 0;
-          gatewayMsgRef.current.style.opacity = fade.toFixed(3);
+          gatewayMsgRef.current.style.opacity = cardFade.toFixed(3);
+          gatewayMsgRef.current.style.transform = `translate(-50%, -50%) scale(${(vhScale * (0.96 + 0.04 * cardFade)).toFixed(3)})`;
         }
         if (gatewayReplyRef.current) {
           const r = inStage2
-            ? smoothstep01(0.80, 0.84, p2) * (1 - smoothstep01(0.88, 0.92, p2))
+            ? smoothstep01(0.76, 0.81, p2) * (1 - smoothstep01(0.855, 0.895, p2))
             : 0;
           gatewayReplyRef.current.style.opacity = r.toFixed(3);
-          gatewayReplyRef.current.style.transform = `translateY(${((1 - r) * 10).toFixed(1)}px)`;
+          gatewayReplyRef.current.style.transform = `translateY(${((1 - r) * 6).toFixed(1)}px)`;
         }
 
         convertStageRef.current?.update(s3Enter, p3);
@@ -1043,24 +1054,43 @@ export function SignalHero({ palette }: SignalHeroProps) {
           ))}
         </div>
 
-        {/* Message inside the gateway glass */}
+        {/* Dark-frosted optical signal-lock card inside the lower half of the gateway glass */}
         <div
           ref={gatewayMsgRef}
           aria-hidden="true"
-          style={{ opacity: 0 }}
-          className="pointer-events-none absolute left-1/2 top-[46%] z-20 w-[min(230px,50vw)] -translate-x-1/2 -translate-y-1/2 px-2 text-center"
+          style={{
+            opacity: 0,
+            transform: 'translate(-50%, -50%) scale(0.96)',
+            transformOrigin: 'center center',
+          }}
+          className="pointer-events-none absolute left-1/2 top-[56.5%] z-20 w-[178px] sm:w-[218px]"
         >
-          <p className="text-sm font-light leading-relaxed text-[#3A2408] sm:text-base">
-            <span ref={gatewayTextRef} />
-            <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-[#3A2408]/70" />
-          </p>
-          <div
-            ref={gatewayReplyRef}
-            style={{ opacity: 0 }}
-            className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#3A2408]/85 px-4 py-1.5 text-sm font-medium text-amber-50 shadow-[0_10px_30px_rgba(58,36,8,0.45)]"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-            Reply received
+          <div className="rounded-2xl border border-amber-200/30 bg-[#070B14]/82 px-3 py-2.5 text-left shadow-[0_18px_42px_rgba(4,7,16,0.58),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-md sm:px-3.5 sm:py-3">
+            <div className="flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.08em] text-sky-200/90 sm:text-[9.5px] sm:tracking-[0.13em]">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-300 shadow-[0_0_8px_rgba(125,211,252,0.95)]" />
+              <span className="whitespace-nowrap">SIGNAL · DACH EXPANSION</span>
+            </div>
+            <p className="mt-1.5 min-h-[2.75em] text-[11px] font-normal leading-[1.38] text-slate-100 sm:text-[12.5px]">
+              <span ref={gatewayTextRef} />
+              <span
+                ref={gatewayCaretRef}
+                style={{ opacity: 0 }}
+                className="ml-0.5 inline-block h-[0.95em] w-[1.5px] translate-y-[2px] animate-pulse bg-sky-200/80 transition-opacity duration-150"
+              />
+            </p>
+            <div
+              ref={gatewayReplyRef}
+              style={{ opacity: 0 }}
+              className="mt-2 flex items-center justify-between border-t border-white/12 pt-2"
+            >
+              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-medium text-amber-100 sm:text-[11.5px]">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.95)]" />
+                Reply received
+              </span>
+              <span className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-amber-300/90">
+                02 → 03
+              </span>
+            </div>
           </div>
         </div>
 
