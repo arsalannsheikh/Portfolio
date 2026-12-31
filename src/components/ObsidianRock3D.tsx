@@ -1702,13 +1702,13 @@ const DEFLECT_TAIL_FRAGMENT = /* glsl */ `
     float core = pow(safeRadial, 6.0);
 
     float mask = drawn * headSoft * originFade * wakeDecay * breakup * sheath * uFade;
-    // Muted cobalt/slate plasma matching hero style, strictly dimmer than hero core (0.32, 0.88, 1.32)
-    vec3 colSheath = vec3(0.025, 0.14, 0.38);
-    vec3 colBody = vec3(0.075, 0.38, 0.76);
-    vec3 colCore = vec3(0.22, 0.62, 0.96);
-    vec3 col = colSheath * 0.95 + colBody * body * 0.88 + colCore * core * 0.9;
+    // Muted crimson-red noise trails contrasting immediately against the electric blue hero signal
+    vec3 colSheath = vec3(0.32, 0.035, 0.055);
+    vec3 colBody = vec3(0.68, 0.11, 0.14);
+    vec3 colCore = vec3(0.92, 0.24, 0.22);
+    vec3 col = colSheath * 0.95 + colBody * body * 0.88 + colCore * core * 0.85;
 
-    gl_FragColor = vec4(col * mask, mask * 0.92);
+    gl_FragColor = vec4(col * mask, mask * 0.9);
   }
 `;
 
@@ -2892,7 +2892,7 @@ export function ObsidianRock3D({
 
       const headMat = new THREE.SpriteMaterial({
         map: softMoteTex,
-        color: new THREE.Color('#38BDF8'),
+        color: new THREE.Color('#F87171'),
         transparent: true,
         opacity: 0,
         blending: THREE.AdditiveBlending,

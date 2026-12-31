@@ -74,9 +74,9 @@ function drawReducedMotionStill(
       ex * width,
       ey * height,
     );
-    grad.addColorStop(0, 'rgba(56, 118, 180, 0)');
-    grad.addColorStop(0.45, 'rgba(72, 132, 194, 0.24)');
-    grad.addColorStop(1, 'rgba(56, 118, 180, 0)');
+    grad.addColorStop(0, 'rgba(220, 68, 76, 0)');
+    grad.addColorStop(0.45, 'rgba(239, 88, 96, 0.28)');
+    grad.addColorStop(1, 'rgba(220, 68, 76, 0)');
     ctx.strokeStyle = grad;
     ctx.lineWidth = i < 2 ? 2.2 : 1.7;
     ctx.beginPath();
