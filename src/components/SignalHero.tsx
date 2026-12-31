@@ -87,13 +87,40 @@ const MARKET_CALLOUTS = [
     endP: 0.535,
   },
   {
+    id: 'icp-fit',
+    label: 'ICP Fit',
+    side: 'left' as const,
+    posClass:
+      'right-[calc(50%+48px)] top-[calc(50%-10svh)] sm:right-[calc(50%+19.5svh)]',
+    startP: 0.575,
+    endP: 0.636,
+  },
+  {
+    id: 'buying-window',
+    label: 'Buying Window',
+    side: 'right' as const,
+    posClass:
+      'left-[calc(50%+48px)] top-[calc(50%-6svh)] sm:left-[calc(50%+19.5svh)]',
+    startP: 0.634,
+    endP: 0.696,
+  },
+  {
+    id: 'intent-signals',
+    label: 'Intent Signals',
+    side: 'left' as const,
+    posClass:
+      'right-[calc(50%+50px)] top-[calc(50%+6svh)] sm:right-[calc(50%+20svh)]',
+    startP: 0.694,
+    endP: 0.756,
+  },
+  {
     id: 'qualified-accounts',
-    label: '✓ Qualified accounts',
+    label: 'Qualified Accounts',
     side: 'right' as const,
     posClass:
       'left-[calc(50%+48px)] top-[calc(50%+11svh)] sm:left-[calc(50%+19.5svh)]',
-    startP: 0.60,
-    endP: 0.80,
+    startP: 0.754,
+    endP: 0.814,
   },
 ] as const;
 
