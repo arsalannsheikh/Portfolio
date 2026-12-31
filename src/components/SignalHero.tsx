@@ -62,27 +62,30 @@ const MARKET_CALLOUTS = [
   {
     id: 'wrong-market',
     label: '✕ Wrong market',
+    verdict: true,
     side: 'right' as const,
     posClass:
-      'left-[calc(50%+48px)] top-[calc(50%-6svh)] sm:left-[calc(50%+19.5svh)]',
+      'left-1/2 top-[69svh] -translate-x-1/2',
     startP: 0.26,
     endP: 0.345,
   },
   {
     id: 'no-window',
     label: '✕ No buying window',
+    verdict: true,
     side: 'left' as const,
     posClass:
-      'right-[calc(50%+48px)] top-[calc(50%-10svh)] sm:right-[calc(50%+19.5svh)]',
+      'left-1/2 top-[69svh] -translate-x-1/2',
     startP: 0.355,
     endP: 0.44,
   },
   {
     id: 'no-intent',
     label: '✕ No intent signals',
+    verdict: true,
     side: 'right' as const,
     posClass:
-      'left-[calc(50%+48px)] top-[calc(50%+11svh)] sm:left-[calc(50%+19.5svh)]',
+      'left-1/2 top-[69svh] -translate-x-1/2',
     startP: 0.45,
     endP: 0.535,
   },
@@ -1119,7 +1122,16 @@ export function SignalHero({ palette }: SignalHeroProps) {
               style={{ opacity: 0 }}
               className={`absolute flex items-center ${callout.posClass}`}
             >
-              {callout.side === 'left' ? (
+              {'verdict' in callout && callout.verdict ? (
+                <span
+                  ref={(el) => {
+                    marketPillRefs.current[idx] = el;
+                  }}
+                  className="whitespace-nowrap rounded-full border border-rose-300/35 bg-[#160609]/82 px-4 py-2 text-sm font-medium tracking-[-0.01em] text-rose-100 shadow-[0_10px_32px_rgba(0,0,0,0.6)] backdrop-blur-md sm:text-base"
+                >
+                  {callout.label}
+                </span>
+              ) : callout.side === 'left' ? (
                 <>
                   <span
                     ref={(el) => {
