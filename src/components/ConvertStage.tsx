@@ -87,7 +87,6 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
     const pillRefs = useRef<(HTMLSpanElement | null)[]>([]);
     const hudRef = useRef<HTMLDivElement>(null);
     const cardRef = useRef<HTMLDivElement>(null);
-    const slotRefs = useRef<(HTMLDivElement | null)[]>([]);
     const statusRef = useRef<HTMLDivElement>(null);
     const progressFillRef = useRef<HTMLSpanElement>(null);
 
@@ -170,7 +169,7 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
 
           // Beat 1 & 2 fixed architectural leader-line callouts anchored onto Us (10:30) and Buyer (4:00) orbital stations
           const streamTagOp =
-            0;
+            smoothstep01(0.19, 0.24, p3) * (1 - smoothstep01(0.78, 0.84, p3));
           const tagShift = (1 - streamTagOp) * 8;
           if (usTagRef.current) {
             usTagRef.current.style.opacity = streamTagOp.toFixed(3);
@@ -215,41 +214,25 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           }
 
 
-          // Calendar invite card: slots scan, hesitate, lock.
-          if (cardRef.current) {
-            const cIn = smoothstep01(0.06, 0.16, p3);
-            const cOut = smoothstep01(0.94, 1.0, p3);
-            cardRef.current.style.opacity = (cIn * (1 - cOut)).toFixed(3);
-            cardRef.current.style.transform = `translate(-50%, calc(-50% + ${((1 - cIn) * 26).toFixed(1)}px)) scale(${(0.96 + 0.04 * cIn).toFixed(3)})`;
+          // Cinematic captions: doubt, answer, booked.
+          if (cardRef.current && statusRef.current) {
+            const beats: [number, number, string][] = [
+              [0.24, 0.44, 'Doubt.'],
+              [0.46, 0.64, 'A clear answer.'],
+              [0.68, 0.96, 'Tue 14:00 — Meeting booked'],
+            ];
+            let text = '';
+            let op = 0;
+            for (const [a, b, t] of beats) {
+              if (p3 >= a && p3 <= b) {
+                text = t;
+                op = smoothstep01(a, a + 0.04, p3) * (1 - smoothstep01(b - 0.04, b, p3));
+              }
+            }
+            if (statusRef.current.textContent !== text) statusRef.current.textContent = text;
+            cardRef.current.style.opacity = op.toFixed(3);
+            cardRef.current.style.letterSpacing = `${(0.02 + (1 - op) * 0.06).toFixed(3)}em`;
           }
-          const SCAN: [number, number][] = [[0.20,0.30],[0.30,0.40],[0.40,0.52],[0.52,0.60]];
-          slotRefs.current.forEach((el, idx) => {
-            if (!el) return;
-            const win = SCAN[idx];
-            const scanning = win && p3 >= win[0] && p3 < win[1];
-            const chosen = idx === 2;
-            const locked = chosen && p3 >= 0.68;
-            const hesitating = chosen && p3 >= 0.60 && p3 < 0.68;
-            const flicker = hesitating ? (Math.sin(p3 * 220) > 0 ? 1 : 0.35) : 1;
-            el.style.opacity = locked || scanning || hesitating ? '1' : '0.45';
-            el.style.background = locked
-              ? 'rgba(52,211,153,0.92)'
-              : scanning || hesitating
-                ? `rgba(251,191,36,${(0.28 * flicker).toFixed(3)})`
-                : 'rgba(255,255,255,0.04)';
-            el.style.borderColor = locked
-              ? 'rgba(52,211,153,1)'
-              : scanning || hesitating
-                ? 'rgba(251,191,36,0.85)'
-                : 'rgba(255,255,255,0.12)';
-            el.style.color = locked ? '#04150C' : '#F8FAFC';
-          });
-          if (statusRef.current) {
-            const sIn = smoothstep01(0.70, 0.76, p3);
-            statusRef.current.style.opacity = sIn.toFixed(3);
-            statusRef.current.style.transform = `translateY(${((1 - sIn) * 8).toFixed(1)}px)`;
-          }
-
           // Beat 3 architectural leader-line callouts anchored onto the aligned 3D outer crystal ring
           markerRefs.current.forEach((markerEl, idx) => {
             if (!markerEl) return;
@@ -359,8 +342,8 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           style={{ opacity: 0, visibility: 'hidden' }}
           className="pointer-events-none absolute right-[calc(50%+62px)] top-[calc(50%-7.2svh)] flex items-center sm:right-[calc(50%+23.8svh)] sm:top-[calc(50%-16svh)]"
         >
-          <span className="whitespace-nowrap rounded-full bg-amber-400 px-3 py-1.5 text-xs font-semibold tracking-[-0.01em] text-[#1A1206] shadow-[0_8px_28px_rgba(251,191,36,0.45)] sm:px-4 sm:py-2 sm:text-sm">
-            ● {CONVERT_COPY.us}
+          <span className="whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.22em] text-amber-200 sm:text-xs">
+            {CONVERT_COPY.us}
           </span>
           <span className="h-px w-4 bg-gradient-to-r from-amber-100/35 to-amber-200/90 sm:w-10" />
           <span
@@ -380,8 +363,8 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
             style={{ boxShadow: '0 0 10px rgba(245, 239, 230, 0.85)' }}
           />
           <span className="h-px w-4 bg-gradient-to-l from-amber-100/35 to-stone-200/85 sm:w-10" />
-          <span className="whitespace-nowrap rounded-full border-2 border-[#F5EFE6]/85 bg-[#0A080C]/88 px-3 py-1.5 text-xs font-semibold tracking-[-0.01em] text-[#F5EFE6] shadow-[0_8px_24px_rgba(0,0,0,0.6)] backdrop-blur-md sm:px-4 sm:py-2 sm:text-sm">
-            ○ {CONVERT_COPY.buyer}
+          <span className="whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.22em] text-[#F5EFE6]/90 sm:text-xs">
+            {CONVERT_COPY.buyer}
           </span>
         </div>
 
@@ -496,39 +479,14 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
         </div>
 
 
-        {/* Calendar invite card */}
+        {/* Cinematic caption sequence */}
         <div
           ref={cardRef}
           aria-hidden="true"
-          style={{ opacity: 0, transform: 'translate(-50%, -50%)' }}
-          className="pointer-events-none absolute left-1/2 top-[44%] z-20 w-[min(340px,86vw)] rounded-3xl border border-white/14 bg-[#0A0D16]/88 p-5 shadow-[0_30px_80px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+          style={{ opacity: 0 }}
+          className="pointer-events-none absolute bottom-[19svh] left-1/2 z-20 -translate-x-1/2 whitespace-nowrap text-center"
         >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-amber-200/90">Tuesday</p>
-              <p className="mt-1 text-lg font-medium text-white">Intro call · 30 min</p>
-            </div>
-            <div className="flex -space-x-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-400 text-[11px] font-bold text-[#1A1206] ring-2 ring-[#0A0D16]">Us</span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/40 bg-[#141926] text-[10px] font-semibold text-white ring-2 ring-[#0A0D16]">Buyer</span>
-            </div>
-          </div>
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            {['09:00', '10:30', '14:00', '16:30'].map((slot, idx) => (
-              <div
-                key={slot}
-                ref={(el) => { slotRefs.current[idx] = el; }}
-                className="rounded-xl border px-3 py-2.5 text-center font-mono text-sm transition-colors duration-150"
-                style={{ opacity: 0.45 }}
-              >
-                {slot}
-              </div>
-            ))}
-          </div>
-          <div ref={statusRef} style={{ opacity: 0 }} className="mt-4 flex items-center gap-2 text-sm font-semibold text-emerald-300">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-400 text-[11px] font-bold text-[#04150C]">✓</span>
-            Meeting booked — Tue 14:00
-          </div>
+          <span ref={statusRef} className="text-xl font-light tracking-[0.02em] text-white/95 sm:text-2xl" style={{ textShadow: '0 2px 24px rgba(0,0,0,0.9)' }} />
         </div>
 
         {/* Bottom-left Stage 03 Convert indicator matching Stages 01 and 02 */}
