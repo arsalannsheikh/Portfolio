@@ -62,7 +62,11 @@ export const stageMode = {
           window.scrollTo({ top: 0, behavior: 'instant' });
           const aboutNow = document.getElementById('about');
           if (aboutNow) {
-            aboutNow.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            // +96 cancels About's scroll-mt-24, which otherwise leaves a
+            // gap with the hero seam line showing above the heading.
+            const target =
+              aboutNow.getBoundingClientRect().top + window.scrollY + 96;
+            window.scrollTo({ top: target, behavior: 'smooth' });
           }
           return;
         } else {
