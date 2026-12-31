@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { parsePaletteParam } from '../data/palettes';
 import { SITE_META } from '../data/portfolio';
-import { stageMode } from '../lib/stageMode';
+import { journeyPlayer, stageMode } from '../lib/stageMode';
+import type { JourneyState } from '../lib/stageMode';
 import { SoundToggle } from './SoundToggle';
 
 interface LayoutProps {
@@ -34,8 +35,16 @@ export function Layout({ children }: LayoutProps) {
     document.documentElement.dataset.palette = activePalette;
   }, [activePalette]);
 
+  const [journeyState, setJourneyState] = useState<JourneyState>(() =>
+    journeyPlayer.state(),
+  );
+
   useEffect(() => {
     return stageMode.subscribe(setStagesEnabled);
+  }, []);
+
+  useEffect(() => {
+    return journeyPlayer.subscribe(setJourneyState);
   }, []);
 
   useEffect(() => {
@@ -170,72 +179,89 @@ export function Layout({ children }: LayoutProps) {
             </button>
           </nav>
 
-          {/* Upper-Right: Scroll Animation toggle (off by default) */}
-          <div className="pointer-events-auto relative flex shrink-0 items-center">
+          {/* Upper-Right: Watch the journey (autoplay) + scroll-it-yourself */}
+          <div className="pointer-events-auto relative flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              onClick={() => stageMode.toggle()}
+              onClick={() => journeyPlayer.play()}
+              aria-label={
+                journeyState === 'playing'
+                  ? 'Pause the journey'
+                  : journeyState === 'paused'
+                    ? 'Resume the journey'
+                    : 'Watch the journey: it plays itself, no scrolling needed'
+              }
+              title={
+                journeyState === 'playing'
+                  ? 'Pause'
+                  : journeyState === 'paused'
+                    ? 'Resume'
+                    : 'Plays itself — no scrolling needed'
+              }
+              className="glass-surface group relative inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-2.5 transition-all duration-300 hover:border-hairline-strong focus-visible:outline-2 sm:px-3.5"
+            >
+              <span
+                aria-hidden="true"
+                className="scroll-animation-play relative flex h-5 w-5 items-center justify-center rounded-full"
+              >
+                {journeyState === 'playing' ? (
+                  <svg viewBox="0 0 10 12" className="h-2.5 w-2.5 fill-current text-[#0A0A0B]" aria-hidden="true">
+                    <rect x="1" y="1" width="3" height="10" rx="0.8" />
+                    <rect x="6" y="1" width="3" height="10" rx="0.8" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 10 12" className="ml-px h-2.5 w-2.5 fill-current text-[#0A0A0B]" aria-hidden="true">
+                    <path d="M1 1.2v9.6c0 .8.9 1.3 1.6.9l7-4.8c.6-.4.6-1.4 0-1.8l-7-4.8C1.9-.1 1 .4 1 1.2Z" />
+                  </svg>
+                )}
+              </span>
+              <span className="hidden text-[11px] font-medium tracking-[0.01em] text-ink sm:inline">
+                {journeyState === 'playing'
+                  ? 'Pause'
+                  : journeyState === 'paused'
+                    ? 'Resume journey'
+                    : 'Watch the journey'}
+              </span>
+              <span className="text-[11px] font-medium tracking-[0.01em] text-ink sm:hidden">
+                {journeyState === 'playing' ? 'Pause' : 'Journey'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                journeyPlayer.stop();
+                stageMode.toggle();
+              }}
               aria-pressed={stagesEnabled}
               aria-label={
                 stagesEnabled
-                  ? 'Turn scroll animation off and go straight from the core to About'
-                  : 'Watch the journey: turn on the animated scroll experience'
+                  ? 'Turn scroll animation off'
+                  : 'Scroll the animation yourself'
               }
               title={
                 stagesEnabled
                   ? 'Scroll animation on — click to turn off'
-                  : 'Watch the journey — then scroll'
+                  : 'Scroll it yourself'
               }
-              className="glass-surface group relative inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-2.5 transition-all duration-300 hover:border-hairline-strong focus-visible:outline-2 sm:px-3.5"
+              className="glass-surface group relative inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-2.5 transition-all duration-300 hover:border-hairline-strong focus-visible:outline-2"
             >
-              {stagesEnabled ? (
-                <>
-                  {/* On: quiet switch showing the animation is active */}
-                  <span
-                    aria-hidden="true"
-                    className="relative flex h-4 w-7 items-center rounded-full border border-white/14 bg-[#050914]/85 p-0.5"
-                  >
-                    <span
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{
-                        transform: 'translate3d(11px, 0, 0)',
-                        background: 'var(--accent-core)',
-                        boxShadow: '0 0 10px var(--core-bloom-hot)',
-                      }}
-                    />
-                  </span>
-                  <span className="hidden font-mono text-[11px] tracking-[0.04em] text-ink-muted transition-colors group-hover:text-ink sm:inline">
-                    Scroll Animation <span className="text-signal">on</span>
-                  </span>
-                  <span className="font-mono text-[10px] tracking-[0.04em] text-signal sm:hidden">
-                    On
-                  </span>
-                </>
-              ) : (
-                <>
-                  {/* Off: play-button invitation, no explanation needed */}
-                  <span
-                    aria-hidden="true"
-                    className="scroll-animation-play relative flex h-5 w-5 items-center justify-center rounded-full"
-                  >
-                    <svg
-                      viewBox="0 0 10 12"
-                      className="ml-px h-2.5 w-2.5 fill-current text-[#0A0A0B]"
-                      aria-hidden="true"
-                    >
-                      <path d="M1 1.2v9.6c0 .8.9 1.3 1.6.9l7-4.8c.6-.4.6-1.4 0-1.8l-7-4.8C1.9-.1 1 .4 1 1.2Z" />
-                    </svg>
-                  </span>
-                  <span className="hidden text-[11px] font-medium tracking-[0.01em] text-ink transition-colors sm:inline">
-                    Watch the journey
-                  </span>
-                  <span className="text-[11px] font-medium tracking-[0.01em] text-ink sm:hidden">
-                    Journey
-                  </span>
-                </>
-              )}
+              <svg
+                viewBox="0 0 12 16"
+                className={`h-3.5 w-3.5 ${stagesEnabled ? 'text-signal' : 'text-ink-muted group-hover:text-ink'}`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 1v14M2.5 4.5 6 1l3.5 3.5M2.5 11.5 6 15l3.5-3.5" />
+              </svg>
+              <span className="hidden font-mono text-[11px] tracking-[0.04em] text-ink-muted transition-colors group-hover:text-ink lg:inline">
+                Scroll it myself
+              </span>
             </button>
-
           </div>
         </div>
 
