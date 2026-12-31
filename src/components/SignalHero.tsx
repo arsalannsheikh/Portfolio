@@ -331,6 +331,9 @@ export function SignalHero({ palette }: SignalHeroProps) {
   const marketPillRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const stormNoiseRefs = useRef<(HTMLDivElement | null)[]>([]);
   const gatewayMarkerRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const gatewayMsgRef = useRef<HTMLDivElement>(null);
+  const gatewayTextRef = useRef<HTMLSpanElement>(null);
+  const gatewayReplyRef = useRef<HTMLDivElement>(null);
   const gatewayLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const gatewayPillRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const emergeArcRef = useRef<SVGPathElement>(null);
@@ -843,6 +846,28 @@ export function SignalHero({ palette }: SignalHeroProps) {
           }
         });
 
+
+        // Message materializes inside the gateway glass.
+        if (gatewayMsgRef.current && gatewayTextRef.current) {
+          const msg = 'Saw your team just expanded into DACH. Worth a short intro?';
+          const typeP = inStage2 ? Math.max(0, Math.min(1, (p2 - 0.58) / 0.20)) : 0;
+          const chars = Math.floor(typeP * msg.length);
+          const shown = msg.slice(0, chars);
+          if (gatewayTextRef.current.textContent !== shown)
+            gatewayTextRef.current.textContent = shown;
+          const fade = inStage2
+            ? smoothstep01(0.56, 0.60, p2) * (1 - smoothstep01(0.86, 0.90, p2))
+            : 0;
+          gatewayMsgRef.current.style.opacity = fade.toFixed(3);
+        }
+        if (gatewayReplyRef.current) {
+          const r = inStage2
+            ? smoothstep01(0.80, 0.84, p2) * (1 - smoothstep01(0.88, 0.92, p2))
+            : 0;
+          gatewayReplyRef.current.style.opacity = r.toFixed(3);
+          gatewayReplyRef.current.style.transform = `translateY(${((1 - r) * 10).toFixed(1)}px)`;
+        }
+
         convertStageRef.current?.update(s3Enter, p3);
         growStageRef.current?.update(s4Enter, p4);
 
@@ -1183,71 +1208,25 @@ export function SignalHero({ palette }: SignalHeroProps) {
           ))}
         </div>
 
-        {/* Clean architectural leader-line callouts anchored to the Glowing Glass Gateway bevels */}
+        {/* Message inside the gateway glass */}
         <div
+          ref={gatewayMsgRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-20"
+          style={{ opacity: 0 }}
+          className="pointer-events-none absolute left-1/2 top-[46%] z-20 w-[min(300px,64vw)] -translate-x-1/2 -translate-y-1/2 text-center"
         >
-          {GATEWAY_CALLOUTS.map((callout, idx) => (
-            <div
-              key={callout.id}
-              ref={(el) => {
-                gatewayMarkerRefs.current[idx] = el;
-              }}
-              style={{ opacity: 0 }}
-              className={`absolute flex items-center ${callout.posClass}`}
-            >
-              {callout.side === 'left' ? (
-                <>
-                  <span
-                    ref={(el) => {
-                      gatewayPillRefs.current[idx] = el;
-                    }}
-                    className="whitespace-nowrap rounded-full border border-amber-100/22 bg-[#080911]/76 px-2.5 py-1 text-[11px] font-normal tracking-[-0.01em] text-[#FFFBEB] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-xs"
-                  >
-                    {callout.label}
-                  </span>
-                  <span
-                    ref={(el) => {
-                      gatewayLineRefs.current[idx] = el;
-                    }}
-                    style={{ transform: 'scaleX(0.05)' }}
-                    className="h-px w-4 origin-right bg-gradient-to-r from-amber-100/35 to-cyan-200/85 sm:w-12"
-                  />
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full border border-[#030712]/90 bg-[#E0F2FE]"
-                    style={{
-                      boxShadow: '0 0 10px rgba(56, 189, 248, 0.95)',
-                    }}
-                  />
-                </>
-              ) : (
-                <>
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full border border-[#030712]/90 bg-[#FDE68A]"
-                    style={{
-                      boxShadow: '0 0 10px rgba(251, 191, 36, 0.95)',
-                    }}
-                  />
-                  <span
-                    ref={(el) => {
-                      gatewayLineRefs.current[idx] = el;
-                    }}
-                    style={{ transform: 'scaleX(0.05)' }}
-                    className="h-px w-4 origin-left bg-gradient-to-l from-amber-100/35 to-amber-200/90 sm:w-12"
-                  />
-                  <span
-                    ref={(el) => {
-                      gatewayPillRefs.current[idx] = el;
-                    }}
-                    className="whitespace-nowrap rounded-full border border-amber-100/22 bg-[#080911]/76 px-2.5 py-1 text-[11px] font-normal tracking-[-0.01em] text-[#FFFBEB] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-xs"
-                  >
-                    {callout.label}
-                  </span>
-                </>
-              )}
-            </div>
-          ))}
+          <p className="text-base font-light leading-relaxed text-[#3A2408] sm:text-xl">
+            <span ref={gatewayTextRef} />
+            <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-[#3A2408]/70" />
+          </p>
+          <div
+            ref={gatewayReplyRef}
+            style={{ opacity: 0 }}
+            className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#3A2408]/85 px-4 py-1.5 text-sm font-medium text-amber-50 shadow-[0_10px_30px_rgba(58,36,8,0.45)]"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
+            Reply received
+          </div>
         </div>
 
         {/* Bottom-left Stage 01 Target editorial chapter title */}
