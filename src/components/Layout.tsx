@@ -193,19 +193,25 @@ export function Layout({ children }: LayoutProps) {
               {/* Miniature gliding orbital capsule track */}
               <span
                 aria-hidden="true"
-                className="relative flex h-4 w-7 items-center rounded-full border border-white/14 bg-[#050914]/85 p-0.5 transition-colors duration-300"
+                className={`relative flex h-4 w-7 items-center rounded-full border border-white/14 bg-[#050914]/85 p-0.5 transition-colors duration-300 ${
+                  stagesEnabled ? '' : 'scroll-animation-track'
+                }`}
               >
                 <span
-                  className="h-2.5 w-2.5 rounded-full transition-all duration-300"
+                  className={`h-2.5 w-2.5 rounded-full transition-all duration-300 ${
+                    stagesEnabled ? '' : 'scroll-animation-knob'
+                  }`}
                   style={{
-                    transform: `translate3d(${stagesEnabled ? '11px' : '0px'}, 0, 0)`,
+                    transform: stagesEnabled
+                      ? 'translate3d(11px, 0, 0)'
+                      : undefined,
                     transitionTimingFunction: 'cubic-bezier(0.22, 1.28, 0.36, 1)',
                     background: stagesEnabled
                       ? 'var(--accent-core)'
-                      : 'rgba(148, 163, 184, 0.45)',
+                      : undefined,
                     boxShadow: stagesEnabled
                       ? '0 0 10px var(--core-bloom-hot)'
-                      : 'none',
+                      : undefined,
                   }}
                 />
               </span>
@@ -225,17 +231,28 @@ export function Layout({ children }: LayoutProps) {
               </span>
             </button>
 
-            {/* Hint so first-time visitors notice the opt-in scroll animation */}
-            {!stagesEnabled ? (
-              <div
-                aria-hidden="true"
-                className="scroll-animation-hint pointer-events-none absolute right-0 top-full z-10 mt-2 w-44 rounded-2xl px-3 py-2 text-right"
+            {/* Info icon: hover/focus explains the opt-in scroll animation */}
+            <span className="group/info relative ml-1.5 inline-flex">
+              <button
+                type="button"
+                aria-label="About scroll animation"
+                aria-describedby="scroll-animation-info"
+                className="glass-surface inline-flex h-6 w-6 cursor-help items-center justify-center rounded-full font-mono text-[11px] italic text-ink-muted transition-colors hover:text-ink focus-visible:outline-2"
               >
-                <p className="text-[11px] leading-snug text-ink">
-                  Turn this on, then scroll to watch the animation
-                </p>
-              </div>
-            ) : null}
+                i
+              </button>
+              <span
+                id="scroll-animation-info"
+                role="tooltip"
+                className="pointer-events-none absolute right-0 top-full z-10 mt-2 w-52 rounded-2xl border border-hairline bg-[#0a0a12]/92 px-3 py-2 text-left opacity-0 shadow-xl backdrop-blur-md transition-all duration-200 group-hover/info:translate-y-0.5 group-hover/info:opacity-100 group-focus-within/info:translate-y-0.5 group-focus-within/info:opacity-100"
+              >
+                <span className="block text-[11px] leading-snug text-ink">
+                  Turn on Scroll Animation, then scroll — the page plays an
+                  animated journey through the system. Off by default for a
+                  faster, direct read.
+                </span>
+              </span>
+            </span>
           </div>
         </div>
 
