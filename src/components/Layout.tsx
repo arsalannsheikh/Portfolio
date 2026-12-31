@@ -43,6 +43,30 @@ export function Layout({ children }: LayoutProps) {
     return stageMode.subscribe(setStagesEnabled);
   }, []);
 
+  // Testing shortcut: ?stage=1..4 jumps straight into that stage.
+  useEffect(() => {
+    const stage = searchParams.get('stage');
+    if (!stage) return;
+    const fractions: Record<string, number> = {
+      '1': 0.20,
+      '2': 0.47,
+      '3': 0.70,
+      '4': 0.90,
+    };
+    const frac = fractions[stage];
+    if (frac === undefined) return;
+    stageMode.enableForJourney();
+    const t = window.setTimeout(() => {
+      const about = document.getElementById('about');
+      const end = about
+        ? about.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.15
+        : document.documentElement.scrollHeight;
+      window.scrollTo({ top: end * frac, behavior: 'instant' });
+    }, 600);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     return journeyPlayer.subscribe(setJourneyState);
   }, []);
