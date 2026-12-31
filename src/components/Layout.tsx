@@ -180,7 +180,7 @@ export function Layout({ children }: LayoutProps) {
           </nav>
 
           {/* Upper-Right: Watch the journey (autoplay) + scroll-it-yourself */}
-          <div className="pointer-events-auto relative flex shrink-0 items-center gap-1.5">
+          <div className="glass-surface pointer-events-auto relative flex shrink-0 items-center rounded-full">
             <button
               type="button"
               onClick={() => journeyPlayer.play()}
@@ -198,7 +198,7 @@ export function Layout({ children }: LayoutProps) {
                     ? 'Resume'
                     : 'Plays itself — no scrolling needed'
               }
-              className="glass-surface group relative inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-2.5 transition-all duration-300 hover:border-hairline-strong focus-visible:outline-2 sm:px-3.5"
+              className="group relative inline-flex h-9 cursor-pointer items-center gap-2 rounded-l-full pl-2.5 pr-3 transition-all duration-300 focus-visible:outline-2 sm:pl-3.5"
             >
               <span
                 aria-hidden="true"
@@ -244,7 +244,7 @@ export function Layout({ children }: LayoutProps) {
                   ? 'Scroll animation on — click to turn off'
                   : 'Scroll it yourself'
               }
-              className="glass-surface group relative inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-2.5 transition-all duration-300 hover:border-hairline-strong focus-visible:outline-2"
+              className="group relative inline-flex h-9 cursor-pointer items-center rounded-r-full border-l border-white/10 pl-2.5 pr-3 transition-all duration-300 focus-visible:outline-2"
             >
               <svg
                 viewBox="0 0 12 16"
@@ -258,9 +258,6 @@ export function Layout({ children }: LayoutProps) {
               >
                 <path d="M6 1v14M2.5 4.5 6 1l3.5 3.5M2.5 11.5 6 15l3.5-3.5" />
               </svg>
-              <span className="hidden font-mono text-[11px] tracking-[0.04em] text-ink-muted transition-colors group-hover:text-ink lg:inline">
-                Scroll it myself
-              </span>
             </button>
           </div>
         </div>

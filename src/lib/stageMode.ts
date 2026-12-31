@@ -1,4 +1,5 @@
 import { ScrollTrigger } from './gsap';
+import { spaceAudio } from './spaceAudio';
 
 type Listener = (stagesEnabled: boolean) => void;
 
@@ -146,6 +147,8 @@ export const journeyPlayer = {
       pauseJourney();
       return;
     }
+    // Watching the journey includes its soundtrack.
+    void spaceAudio.setEnabled(true);
     const begin = () => {
       journeyEndY = journeyTargetY();
       if (journeyEndY <= 0) return;
