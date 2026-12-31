@@ -111,12 +111,31 @@ function journeyTargetY(): number {
 }
 
 function journeyTick(now: number): void {
-  const t = Math.min(1, (now - journeyStartTime) / journeyDurationMs);
+  const rawT = Math.min(1, (now - journeyStartTime) / journeyDurationMs);
+  // Dwell warp: Convert (journey progress ~0.61-0.805) is the story beat,
+  // so it gets a disproportionate share of the runtime instead of flying past.
+  const warp = (x: number): number => {
+    const pts: [number, number][] = [
+      [0, 0],
+      [0.42, 0.61],
+      [0.72, 0.805],
+      [1, 1],
+    ];
+    for (let i = 1; i < pts.length; i += 1) {
+      if (x <= pts[i][0]) {
+        const [x0, y0] = pts[i - 1];
+        const [x1, y1] = pts[i];
+        return y0 + ((x - x0) / (x1 - x0)) * (y1 - y0);
+      }
+    }
+    return 1;
+  };
+  const t = warp(rawT);
   // Gentle ease at both ends, steady through the middle.
   const eased = t < 0.06 ? (t * t) / 0.06 : t > 0.97 ? 1 - ((1 - t) * (1 - t)) / 0.03 : t;
   const y = journeyStartY + (journeyEndY - journeyStartY) * Math.min(1, eased);
   window.scrollTo({ top: y, behavior: 'instant' });
-  if (t >= 1) {
+  if (rawT >= 1) {
     stopJourney();
     return;
   }

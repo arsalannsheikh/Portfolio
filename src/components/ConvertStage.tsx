@@ -33,6 +33,7 @@ const CONVERT_COPY = {
   us: 'Us',
   buyer: 'Buyer',
   thoughts: ['Is this worth it?', 'Wrong time?'],
+  reply: 'Tuesday 2:00 PM — 30 min?',
 } as const;
 
 const CONVERT_CALLOUTS = [
@@ -70,7 +71,7 @@ const CONVERT_CALLOUTS = [
     posClass:
       'left-[calc(50%+44px)] top-[calc(50%+6.8svh)] sm:left-[calc(50%+24.2svh)] sm:top-[calc(50%+10.5svh)]',
     startP: 0.69,
-    endP: 0.86,
+    endP: 0.93,
   },
 ] as const;
 
@@ -80,6 +81,7 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
     const usTagRef = useRef<HTMLDivElement>(null);
     const buyerTagRef = useRef<HTMLDivElement>(null);
     const thoughtRefs = useRef<(HTMLDivElement | null)[]>([]);
+    const replyRef = useRef<HTMLDivElement>(null);
     const markerRefs = useRef<(HTMLDivElement | null)[]>([]);
     const lineRefs = useRef<(HTMLSpanElement | null)[]>([]);
     const pillRefs = useRef<(HTMLSpanElement | null)[]>([]);
@@ -136,6 +138,10 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
               el.style.visibility = 'hidden';
             }
           });
+          if (replyRef.current) {
+            replyRef.current.style.opacity = '0';
+            replyRef.current.style.visibility = 'hidden';
+          }
         }
 
         function applyUpdate(enterAlpha: number, p3Raw: number) {
@@ -161,7 +167,7 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
 
           // Beat 1 & 2 fixed architectural leader-line callouts anchored onto Us (10:30) and Buyer (4:00) orbital stations
           const streamTagOp =
-            smoothstep01(0.19, 0.24, p3) * (1 - smoothstep01(0.42, 0.46, p3));
+            smoothstep01(0.19, 0.24, p3) * (1 - smoothstep01(0.56, 0.60, p3));
           const tagShift = (1 - streamTagOp) * 8;
           if (usTagRef.current) {
             usTagRef.current.style.opacity = streamTagOp.toFixed(3);
@@ -194,6 +200,16 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
             const rise = (1 - tIn) * 10 - tOut * 14;
             el.style.transform = `translate3d(0, ${rise.toFixed(1)}px, 0) scale(${(0.94 + 0.06 * tIn).toFixed(3)})`;
           });
+
+          // Us answers the doubt with a concrete time — the reply that clears it.
+          if (replyRef.current) {
+            const rIn = smoothstep01(0.455, 0.495, p3);
+            const rOut = smoothstep01(0.575, 0.605, p3);
+            const rOp = rIn * (1 - rOut);
+            replyRef.current.style.opacity = rOp.toFixed(3);
+            replyRef.current.style.visibility = rOp > 0.005 ? 'visible' : 'hidden';
+            replyRef.current.style.transform = `translate3d(0, ${((1 - rIn) * 10 - rOut * 10).toFixed(1)}px, 0) scale(${(0.94 + 0.06 * rIn).toFixed(3)})`;
+          }
 
           // Beat 3 architectural leader-line callouts anchored onto the aligned 3D outer crystal ring
           markerRefs.current.forEach((markerEl, idx) => {
@@ -304,8 +320,8 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           style={{ opacity: 0, visibility: 'hidden' }}
           className="pointer-events-none absolute right-[calc(50%+62px)] top-[calc(50%-7.2svh)] flex items-center sm:right-[calc(50%+23.8svh)] sm:top-[calc(50%-16svh)]"
         >
-          <span className="whitespace-nowrap rounded-full border border-amber-100/22 bg-[#0A080C]/76 px-2.5 py-1 text-[11px] font-normal tracking-[-0.01em] text-[#FFFBEB] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-xs">
-            {CONVERT_COPY.us}
+          <span className="whitespace-nowrap rounded-full bg-amber-400 px-3 py-1.5 text-xs font-semibold tracking-[-0.01em] text-[#1A1206] shadow-[0_8px_28px_rgba(251,191,36,0.45)] sm:px-4 sm:py-2 sm:text-sm">
+            ● {CONVERT_COPY.us}
           </span>
           <span className="h-px w-4 bg-gradient-to-r from-amber-100/35 to-amber-200/90 sm:w-10" />
           <span
@@ -325,8 +341,8 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
             style={{ boxShadow: '0 0 10px rgba(245, 239, 230, 0.85)' }}
           />
           <span className="h-px w-4 bg-gradient-to-l from-amber-100/35 to-stone-200/85 sm:w-10" />
-          <span className="whitespace-nowrap rounded-full border border-amber-100/22 bg-[#0A080C]/76 px-2.5 py-1 text-[11px] font-normal tracking-[-0.01em] text-[#F5EFE6] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-xs">
-            {CONVERT_COPY.buyer}
+          <span className="whitespace-nowrap rounded-full border-2 border-[#F5EFE6]/85 bg-[#0A080C]/88 px-3 py-1.5 text-xs font-semibold tracking-[-0.01em] text-[#F5EFE6] shadow-[0_8px_24px_rgba(0,0,0,0.6)] backdrop-blur-md sm:px-4 sm:py-2 sm:text-sm">
+            ○ {CONVERT_COPY.buyer}
           </span>
         </div>
 
@@ -339,18 +355,34 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
             }}
             aria-hidden="true"
             style={{ opacity: 0, visibility: 'hidden' }}
-            className="pointer-events-none absolute left-[calc(50%+58px)] top-[calc(50%+11svh)] sm:left-[calc(50%+26svh)] sm:top-[calc(50%+19svh)]"
+            className="pointer-events-none absolute left-[calc(50%+34px)] top-[calc(50%+12svh)] sm:left-[calc(50%+22svh)] sm:top-[calc(50%+20svh)]"
           >
-            <span className="relative inline-flex items-center gap-2 whitespace-nowrap rounded-2xl rounded-bl-md border border-white/14 bg-[#0B0D14]/78 px-3 py-1.5 text-[11px] font-normal italic text-white/85 shadow-[0_8px_22px_rgba(0,0,0,0.5)] backdrop-blur-md sm:text-xs">
+            <span className="relative inline-flex items-center gap-2 whitespace-nowrap rounded-2xl rounded-bl-md border border-white/25 bg-[#0B0D14]/95 px-3.5 py-2 text-[13px] font-medium italic text-white shadow-[0_10px_28px_rgba(0,0,0,0.65)] sm:px-4 sm:text-sm">
               {thought}
               <span className="convert-typing-dots" aria-hidden="true">
                 <span />
                 <span />
                 <span />
               </span>
+              <span aria-hidden="true" className="absolute -bottom-2 left-3 flex gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#0B0D14]/95 ring-1 ring-white/25" />
+                <span className="mt-1 h-1 w-1 rounded-full bg-[#0B0D14]/95 ring-1 ring-white/25" />
+              </span>
             </span>
           </div>
         ))}
+
+        {/* Us reply bubble: concrete time that clears the doubt */}
+        <div
+          ref={replyRef}
+          aria-hidden="true"
+          style={{ opacity: 0, visibility: 'hidden' }}
+          className="pointer-events-none absolute right-[calc(50%+34px)] top-[calc(50%-13svh)] sm:right-[calc(50%+22svh)] sm:top-[calc(50%-21svh)]"
+        >
+          <span className="relative inline-flex items-center gap-2 whitespace-nowrap rounded-2xl rounded-br-md bg-amber-400 px-3.5 py-2 text-[13px] font-semibold text-[#1A1206] shadow-[0_10px_30px_rgba(251,191,36,0.5)] sm:px-4 sm:text-sm">
+            {CONVERT_COPY.reply}
+          </span>
+        </div>
 
         {/* Beat 3: Architectural leader-line callouts anchored onto the aligned 3D crystal timepiece ring */}
         <div
@@ -409,8 +441,13 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
                     ref={(el) => {
                       pillRefs.current[idx] = el;
                     }}
-                    className="whitespace-nowrap rounded-full border border-amber-100/22 bg-[#080911]/76 px-2.5 py-1 text-[11px] font-normal tracking-[-0.01em] text-[#FFFBEB] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-xs"
+                    className={
+                      callout.id === 'meeting-booked'
+                        ? 'whitespace-nowrap rounded-full bg-emerald-400 px-3.5 py-2 text-[13px] font-bold tracking-[-0.01em] text-[#04150C] shadow-[0_10px_32px_rgba(52,211,153,0.55)] sm:px-4 sm:text-sm'
+                        : 'whitespace-nowrap rounded-full border border-amber-100/22 bg-[#080911]/76 px-2.5 py-1 text-[11px] font-normal tracking-[-0.01em] text-[#FFFBEB] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-xs'
+                    }
                   >
+                    {callout.id === 'meeting-booked' ? '✓ ' : ''}
                     {callout.label}
                   </span>
                 </>
