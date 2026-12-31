@@ -242,7 +242,17 @@ export const journeyPlayer = {
       setJourneyState('playing');
       journeyRaf = window.requestAnimationFrame(journeyTick);
     };
-    if (!stageMode.isEnabled()) {
+    if (!stageMode.isEnabled() && window.scrollY > window.innerHeight * 0.5) {
+      // Deep in the page with stages off: dissolve first, enable + land on
+      // the core underneath, then play. Enabling first would yank the page.
+      transitionJump(
+        () => {
+          stageMode.toggle();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        },
+        () => window.setTimeout(begin, 150),
+      );
+    } else if (!stageMode.isEnabled()) {
       stageMode.toggle();
       // Let React mount the stage spacer and GSAP re-bind first.
       window.setTimeout(begin, 420);
