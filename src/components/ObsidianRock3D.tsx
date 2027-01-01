@@ -2796,46 +2796,85 @@ export function ObsidianRock3D({
     stage2Halo.scale.set(0.11, 0.11, 1);
     stage2SparkGroup.add(stage2Halo);
 
-    // 5f-2. Act 1 Pure Weather: Slanted 3D Crosswind Rain Streaks whipping sideways across the dark storm clouds
-    const rainStreakCount = 130;
-    const rainPosArr = new Float32Array(rainStreakCount * 2 * 3);
-    const rainBaseArr = new Float32Array(rainStreakCount * 4); // x, y, z, len
-    for (let i = 0; i < rainStreakCount; i += 1) {
+    // 5f-2. Act 1 Pure Weather: 24 Soft, Feathered 3D Wind-Mist Wisps (14 on mobile) drifting diagonally across the storm
+    const windWispCount = 24;
+    const stage2WindWispGeo = new THREE.PlaneGeometry(1, 1);
+    stage2Disposables.push(stage2WindWispGeo);
+    const stage2WindWispMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uOpacity: { value: 0 },
+        uTime: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uOpacity;
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          if (uOpacity < 0.004) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          // Slight organic shear curl so the mist streak never reads as a rigid line
+          float curl = sin(p.x * 2.6 + uTime * 1.4) * 0.14;
+          float crossDist = p.y - curl;
+          float softY = exp(-(crossDist * crossDist) * 7.5);
+          float softX = exp(-(p.x * p.x) * 2.6) * (1.0 - smoothstep(0.62, 1.0, abs(p.x)));
+          float mist = softY * softX;
+          if (mist < 0.004) discard;
+          vec3 col = mix(vec3(0.32, 0.46, 0.64), vec3(0.56, 0.70, 0.84), softY);
+          gl_FragColor = vec4(col * mist, mist * uOpacity);
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    stage2Mats.push(stage2WindWispMat);
+
+    const stage2WindWispGroup = new THREE.Group();
+    stage2WindWispGroup.visible = false;
+    stage2WorldGroup.add(stage2WindWispGroup);
+
+    const stage2WindWisps: Array<{
+      mesh: THREE.Mesh;
+      bx: number;
+      by: number;
+      bz: number;
+      speed: number;
+      phase: number;
+    }> = [];
+    for (let i = 0; i < windWispCount; i += 1) {
       const rx = ((Math.sin(i * 43.17 + 1.9) * 43758.5453) % 1 + 1) % 1;
       const ry = ((Math.sin(i * 71.33 + 5.1) * 28461.123) % 1 + 1) % 1;
       const rz = ((Math.sin(i * 113.7 + 9.4) * 19384.712) % 1 + 1) % 1;
-      const x = (rx - 0.5) * 15.0;
-      const y = -4.8 + ry * 5.6;
-      const z = -2.5 - rz * 19.5;
-      const len = 0.42 + (i % 5) * 0.14;
-      rainBaseArr[i * 4] = x;
-      rainBaseArr[i * 4 + 1] = y;
-      rainBaseArr[i * 4 + 2] = z;
-      rainBaseArr[i * 4 + 3] = len;
+      const bx = (rx - 0.5) * 12.5;
+      const by = -4.2 + ry * 4.8;
+      const bz = -3.8 - rz * 17.5;
+      const w = 2.2 + (i % 4) * 0.75;
+      const h = 0.28 + (i % 3) * 0.11;
 
-      // Crosswind blows strongly toward +X and downward -Y
-      rainPosArr[i * 6] = x;
-      rainPosArr[i * 6 + 1] = y;
-      rainPosArr[i * 6 + 2] = z;
-      rainPosArr[i * 6 + 3] = x + len * 0.72;
-      rainPosArr[i * 6 + 4] = y - len * 0.68;
-      rainPosArr[i * 6 + 5] = z;
+      const mesh = new THREE.Mesh(stage2WindWispGeo, stage2WindWispMat);
+      mesh.scale.set(w, h, 1);
+      // Tilt downward toward +X to match the crosswind direction bending the embers
+      mesh.rotation.set(0, 0, -0.44 - (i % 3) * 0.05);
+      mesh.renderOrder = 3;
+      stage2WindWispGroup.add(mesh);
+
+      stage2WindWisps.push({
+        mesh,
+        bx,
+        by,
+        bz,
+        speed: 0.95 + (i % 5) * 0.24,
+        phase: i * 0.67,
+      });
     }
-    const stage2RainGeo = new THREE.BufferGeometry();
-    stage2RainGeo.setAttribute('position', new THREE.BufferAttribute(rainPosArr, 3));
-    stage2Disposables.push(stage2RainGeo);
-    const stage2RainMat = new THREE.LineBasicMaterial({
-      color: new THREE.Color('#94B8D8'),
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    stage2Mats.push(stage2RainMat);
-    const stage2RainLines = new THREE.LineSegments(stage2RainGeo, stage2RainMat);
-    stage2RainLines.renderOrder = 3;
-    stage2RainLines.visible = false;
-    stage2WorldGroup.add(stage2RainLines);
 
     // 5g. Act 1: 16 Wind-Sheared Generic Outreach Sparks (10 shown on mobile)
     // Weak scattered sparks launch up into the storm, get bent sideways by the crosswind (+X), flicker, and snuff out in the clouds!
@@ -5423,28 +5462,27 @@ export function ObsidianRock3D({
         stage2CoreMat.opacity = s2DotAlpha;
         stage2HaloMat.opacity = s2DotAlpha * 0.58;
 
-        // Act 1 Pure Weather: Slanted 3D crosswind rain streaks whipping across the dark storm clouds
-        const rainAlpha = s.reducedMotion
+        // Act 1 Pure Weather: Soft, feathered 3D wind-mist wisps drifting diagonally across the storm clouds
+        const wispAlpha = s.reducedMotion
           ? 0
-          : s2EnterFade * (1 - smoothstep(0.18, 0.48, altitude)) * cloudExit;
-        stage2RainLines.visible = rainAlpha > 0.005;
-        if (stage2RainLines.visible) {
-          stage2RainMat.opacity = 0.24 * rainAlpha;
-          const rainAttr = stage2RainGeo.attributes.position as THREE.BufferAttribute;
-          const rainSpeed = elapsedSec * 5.2;
-          for (let i = 0; i < rainStreakCount; i += 1) {
-            const bx = rainBaseArr[i * 4];
-            const by = rainBaseArr[i * 4 + 1];
-            const bz = rainBaseArr[i * 4 + 2];
-            const len = rainBaseArr[i * 4 + 3];
-            // Diagonal crosswind motion (+X, -Y) wrapping smoothly inside the storm volume
-            const cycle = ((rainSpeed + i * 0.41) % 3.4) / 3.4;
-            const x = bx - 2.6 + cycle * 6.4;
-            const y = by + 1.8 - cycle * 4.8;
-            rainAttr.setXYZ(i * 2, x, y, bz);
-            rainAttr.setXYZ(i * 2 + 1, x + len * 0.72, y - len * 0.68, bz);
+          : s2EnterFade * (1 - smoothstep(0.16, 0.44, altitude)) * cloudExit;
+        stage2WindWispGroup.visible = wispAlpha > 0.005;
+        if (stage2WindWispGroup.visible) {
+          stage2WindWispMat.uniforms.uOpacity.value = 0.13 * wispAlpha;
+          stage2WindWispMat.uniforms.uTime.value = elapsedSec;
+          const activeWisps = isMobile ? 14 : stage2WindWisps.length;
+          for (let i = 0; i < stage2WindWisps.length; i += 1) {
+            const w = stage2WindWisps[i];
+            if (i >= activeWisps) {
+              w.mesh.visible = false;
+              continue;
+            }
+            w.mesh.visible = true;
+            const cycle = ((elapsedSec * w.speed + w.phase) % 5.6) / 5.6;
+            const x = w.bx - 3.2 + cycle * 7.2;
+            const y = w.by + 1.4 - cycle * 3.2;
+            w.mesh.position.set(x, y, w.bz);
           }
-          rainAttr.needsUpdate = true;
         }
 
         const s2Draw = Math.floor(stage2RunT * stage2Segs);
