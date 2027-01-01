@@ -3867,7 +3867,7 @@ export function ObsidianRock3D({
     fusedHalo.scale.set(0.26, 0.26, 1);
     fusedSparkGroup.add(fusedHalo);
 
-    // 7. NEW UNIVERSE — Stage 04: Grow (Unbroken thread into compounding widening loops, feeder nodes & steady glowing mark)
+    // 7. NEW UNIVERSE — Stage 04: Grow (3D Kinetic Flywheel + Obsidian-to-Emerald Crystal Growth -> Closing Evolved Obsidian Bubble Door)
     const stage4WorldGroup = new THREE.Group();
     stage4WorldGroup.visible = false;
     scene.add(stage4WorldGroup);
@@ -3875,6 +3875,44 @@ export function ObsidianRock3D({
     const stage4Disposables: THREE.BufferGeometry[] = [];
     const stage4Mats: THREE.Material[] = [];
     const growCenterPos = new THREE.Vector3(0.0, 3.35, -82.0);
+
+    // Local grazing studio rim lights scoped strictly to stage4WorldGroup (toggled off outside Stage 04)
+    const s4KeyLight = new THREE.PointLight('#FBBF24', 1.15, 22, 1.5);
+    s4KeyLight.position.set(3.2, 5.2, -82.4);
+    stage4WorldGroup.add(s4KeyLight);
+
+    const s4JadeLight = new THREE.PointLight('#34D399', 0.85, 20, 1.5);
+    s4JadeLight.position.set(-3.6, 2.2, -82.6);
+    stage4WorldGroup.add(s4JadeLight);
+
+    const s4AmberRimLight = new THREE.PointLight('#F97316', 0.65, 18, 1.5);
+    s4AmberRimLight.position.set(0.8, 1.4, -83.2);
+    stage4WorldGroup.add(s4AmberRimLight);
+
+    // Helper to build a centered beveled metallic/obsidian flywheel ring
+    function createBeveledRingGeo(
+      innerR: number,
+      outerR: number,
+      depth: number,
+      bevelThickness: number,
+      bevelSize: number,
+    ): THREE.ExtrudeGeometry {
+      const shape = new THREE.Shape();
+      shape.absarc(0, 0, outerR, 0, Math.PI * 2, false);
+      const hole = new THREE.Path();
+      hole.absarc(0, 0, innerR, 0, Math.PI * 2, true);
+      shape.holes.push(hole);
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth,
+        bevelEnabled: true,
+        bevelThickness,
+        bevelSize,
+        bevelSegments: 3,
+        curveSegments: 64,
+      });
+      geo.translate(0, 0, -depth * 0.5);
+      return geo;
+    }
 
     // 7a. 26 Slowly rising warm-champagne & soft-jade bokeh motes
     const s4DustCount = 26;
@@ -3960,7 +3998,7 @@ export function ObsidianRock3D({
     s4StemGeo.setDrawRange(0, 0);
     stage4WorldGroup.add(s4StemMesh);
 
-    // 7c. Centered compounding loop system at (0, 3.35, -82.0)
+    // 7c. Centered compounding flywheel + crystal growth system at (0, 3.35, -82.0)
     const stage4SystemGroup = new THREE.Group();
     stage4SystemGroup.position.copy(growCenterPos);
     stage4WorldGroup.add(stage4SystemGroup);
@@ -3970,41 +4008,41 @@ export function ObsidianRock3D({
         radius: 0.56,
         tubeR: 0.022,
         jadeMix: 0.04,
-        baseEnergy: 0.78,
+        baseEnergy: 0.82,
         tiltX: -0.22,
         tiltY: 0.18,
         startP: 0.08,
-        endP: 0.22,
+        endP: 0.20,
       },
       {
         radius: 0.92,
         tubeR: 0.023,
-        jadeMix: 0.26,
-        baseEnergy: 0.94,
+        jadeMix: 0.28,
+        baseEnergy: 0.98,
         tiltX: -0.16,
         tiltY: -0.15,
-        startP: 0.23,
-        endP: 0.33,
+        startP: 0.19,
+        endP: 0.29,
       },
       {
         radius: 1.32,
         tubeR: 0.024,
-        jadeMix: 0.54,
-        baseEnergy: 1.10,
+        jadeMix: 0.58,
+        baseEnergy: 1.12,
         tiltX: 0.14,
         tiltY: 0.13,
-        startP: 0.33,
-        endP: 0.43,
+        startP: 0.29,
+        endP: 0.39,
       },
       {
         radius: 1.76,
         tubeR: 0.026,
-        jadeMix: 0.82,
-        baseEnergy: 1.28,
+        jadeMix: 0.86,
+        baseEnergy: 1.30,
         tiltX: -0.11,
         tiltY: -0.10,
-        startP: 0.43,
-        endP: 0.53,
+        startP: 0.39,
+        endP: 0.48,
       },
     ] as const;
 
@@ -4050,6 +4088,227 @@ export function ObsidianRock3D({
       return { spec, group, curve, geo, mat, mesh };
     });
 
+    // 7c-2. Central Faceted Obsidian-to-Emerald Crystal Cluster (Option 3)
+    const s4CrystalGroup = new THREE.Group();
+    s4CrystalGroup.position.z = 0.22;
+    stage4SystemGroup.add(s4CrystalGroup);
+
+    const s4SeedGeo = new THREE.OctahedronGeometry(0.26, 0);
+    stage4Disposables.push(s4SeedGeo);
+    const s4SeedMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#05070B'),
+      emissive: new THREE.Color('#451A03'),
+      emissiveIntensity: 0.05,
+      metalness: 0.35,
+      roughness: 0.08,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.06,
+      flatShading: true,
+      envMapIntensity: 0.55,
+      transparent: true,
+      opacity: 0,
+    });
+    stage4Mats.push(s4SeedMat);
+    const s4SeedMesh = new THREE.Mesh(s4SeedGeo, s4SeedMat);
+    s4SeedMesh.renderOrder = 6;
+    s4CrystalGroup.add(s4SeedMesh);
+
+    const s4ShardGeo = new THREE.OctahedronGeometry(0.15, 0);
+    s4ShardGeo.scale(0.52, 1.5, 0.44);
+    stage4Disposables.push(s4ShardGeo);
+
+    const s4ShardAmberMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#140B04'),
+      emissive: new THREE.Color('#78350F'),
+      emissiveIntensity: 0.09,
+      metalness: 0.32,
+      roughness: 0.08,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.05,
+      flatShading: true,
+      envMapIntensity: 0.55,
+      transparent: true,
+      opacity: 0,
+    });
+    const s4ShardEmeraldMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#041612'),
+      emissive: new THREE.Color('#065F46'),
+      emissiveIntensity: 0.1,
+      metalness: 0.32,
+      roughness: 0.08,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.05,
+      flatShading: true,
+      envMapIntensity: 0.6,
+      transparent: true,
+      opacity: 0,
+    });
+    stage4Mats.push(s4ShardAmberMat, s4ShardEmeraldMat);
+
+    const s4CrystalShards: {
+      pivot: THREE.Group;
+      mesh: THREE.Mesh;
+      baseDist: number;
+      startP: number;
+      isEmerald: boolean;
+    }[] = [];
+    for (let tier = 0; tier < 2; tier += 1) {
+      const count = 6;
+      for (let j = 0; j < count; j += 1) {
+        const ang = (j / count) * Math.PI * 2 + tier * (Math.PI / count);
+        const isEmerald = tier === 1 || j % 2 === 1;
+        const pivot = new THREE.Group();
+        pivot.rotation.z = ang - Math.PI * 0.5;
+        pivot.rotation.x = (tier === 0 ? 0.3 : -0.28) * (j % 2 === 0 ? 1 : -1);
+        pivot.rotation.y = (tier === 0 ? 0.18 : -0.22) * (j % 2 === 0 ? -1 : 1);
+
+        const mesh = new THREE.Mesh(
+          s4ShardGeo,
+          isEmerald ? s4ShardEmeraldMat : s4ShardAmberMat,
+        );
+        const baseDist = tier === 0 ? 0.36 : 0.58;
+        mesh.position.set(0, baseDist, tier === 0 ? 0.08 : -0.06);
+        mesh.renderOrder = 6;
+        pivot.add(mesh);
+        s4CrystalGroup.add(pivot);
+
+        const idx = tier * count + j;
+        s4CrystalShards.push({
+          pivot,
+          mesh,
+          baseDist,
+          startP: 0.1 + (idx / 11) * 0.36,
+          isEmerald,
+        });
+      }
+    }
+
+    // 7c-3. 3-Tier Slim, Deeply Extruded 3D Beveled Kinetic Flywheel (Option 1)
+    const fwInnerRingGeo = createBeveledRingGeo(0.68, 0.745, 0.16, 0.02, 0.015);
+    const fwInnerSpokeGeo = new THREE.BoxGeometry(0.026, 0.38, 0.055);
+    const fwMidRingGeo = createBeveledRingGeo(1.13, 1.21, 0.22, 0.024, 0.018);
+    const fwMidLugGeo = new THREE.BoxGeometry(0.055, 0.15, 0.18);
+    const fwOuterRingGeo = createBeveledRingGeo(1.60, 1.69, 0.26, 0.026, 0.02);
+    const fwOuterFinGeo = new THREE.BoxGeometry(0.038, 0.2, 0.2);
+    stage4Disposables.push(
+      fwInnerRingGeo,
+      fwInnerSpokeGeo,
+      fwMidRingGeo,
+      fwMidLugGeo,
+      fwOuterRingGeo,
+      fwOuterFinGeo,
+    );
+
+    const fwInnerMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#9A7434'),
+      emissive: new THREE.Color('#3D2104'),
+      emissiveIntensity: 0.06,
+      metalness: 0.92,
+      roughness: 0.22,
+      envMapIntensity: 0.65,
+      transparent: true,
+      opacity: 0,
+    });
+    const fwMidMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#12161E'),
+      emissive: new THREE.Color('#451A03'),
+      emissiveIntensity: 0.06,
+      metalness: 0.92,
+      roughness: 0.18,
+      envMapIntensity: 0.6,
+      transparent: true,
+      opacity: 0,
+    });
+    const fwOuterMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#081C16'),
+      emissive: new THREE.Color('#064E3B'),
+      emissiveIntensity: 0.08,
+      metalness: 0.9,
+      roughness: 0.18,
+      envMapIntensity: 0.6,
+      transparent: true,
+      opacity: 0,
+    });
+    stage4Mats.push(fwInnerMat, fwMidMat, fwOuterMat);
+
+    const fwTier1 = new THREE.Group();
+    fwTier1.position.z = 0.16;
+    const fwTier1Ring = new THREE.Mesh(fwInnerRingGeo, fwInnerMat);
+    fwTier1Ring.renderOrder = 4;
+    fwTier1.add(fwTier1Ring);
+    for (let k = 0; k < 3; k += 1) {
+      const ang = (k / 3) * Math.PI * 2;
+      const spoke = new THREE.Mesh(fwInnerSpokeGeo, fwInnerMat);
+      spoke.position.set(Math.cos(ang) * 0.49, Math.sin(ang) * 0.49, 0);
+      spoke.rotation.z = ang - Math.PI * 0.5;
+      spoke.renderOrder = 4;
+      fwTier1.add(spoke);
+    }
+    stage4SystemGroup.add(fwTier1);
+
+    const fwTier2 = new THREE.Group();
+    const fwTier2Ring = new THREE.Mesh(fwMidRingGeo, fwMidMat);
+    fwTier2Ring.renderOrder = 4;
+    fwTier2.add(fwTier2Ring);
+    for (let k = 0; k < 4; k += 1) {
+      const ang = (k / 4) * Math.PI * 2 + Math.PI * 0.25;
+      const lug = new THREE.Mesh(fwMidLugGeo, fwMidMat);
+      lug.position.set(Math.cos(ang) * 1.17, Math.sin(ang) * 1.17, 0);
+      lug.rotation.z = ang - Math.PI * 0.5;
+      lug.renderOrder = 4;
+      fwTier2.add(lug);
+    }
+    stage4SystemGroup.add(fwTier2);
+
+    const fwTier3 = new THREE.Group();
+    fwTier3.position.z = -0.18;
+    const fwTier3Ring = new THREE.Mesh(fwOuterRingGeo, fwOuterMat);
+    fwTier3Ring.renderOrder = 4;
+    fwTier3.add(fwTier3Ring);
+    for (let k = 0; k < 6; k += 1) {
+      const ang = (k / 6) * Math.PI * 2;
+      const fin = new THREE.Mesh(fwOuterFinGeo, fwOuterMat);
+      fin.position.set(Math.cos(ang) * 1.645, Math.sin(ang) * 1.645, 0);
+      fin.rotation.z = ang - Math.PI * 0.5;
+      fin.rotation.y = 0.28;
+      fin.renderOrder = 4;
+      fwTier3.add(fin);
+    }
+    stage4SystemGroup.add(fwTier3);
+
+    const s4FlywheelTiers = [
+      {
+        group: fwTier1,
+        mat: fwInnerMat,
+        startP: 0.08,
+        endP: 0.22,
+        dir: 1,
+        speedMul: 1.35,
+        tiltX: -0.22,
+        tiltY: 0.18,
+      },
+      {
+        group: fwTier2,
+        mat: fwMidMat,
+        startP: 0.2,
+        endP: 0.34,
+        dir: -1,
+        speedMul: 0.92,
+        tiltX: -0.15,
+        tiltY: -0.16,
+      },
+      {
+        group: fwTier3,
+        mat: fwOuterMat,
+        startP: 0.34,
+        endP: 0.48,
+        dir: 1,
+        speedMul: 0.68,
+        tiltX: 0.12,
+        tiltY: 0.14,
+      },
+    ];
+
     // 7d. 3 delicate step-out curl bridges connecting consecutive loops into one repeating path
     const growBridgeSegs = 40;
     const growStepBridges = [0, 1, 2].map((i) => {
@@ -4062,7 +4321,7 @@ export function ObsidianRock3D({
             Math.sin(-1.85) * inner.radius,
             0,
           ),
-          new THREE.Vector3(0, -(inner.radius + outer.radius) * 0.5, 0.03),
+          new THREE.Vector3(0, -(inner.radius + outer.radius) * 0.5, 0.04),
           new THREE.Vector3(
             Math.cos(-1.25) * outer.radius,
             Math.sin(-1.25) * outer.radius,
@@ -4104,16 +4363,16 @@ export function ObsidianRock3D({
       };
     });
 
-    // 7e. 6 calm tangential feeder nodes joining the loops one by one (Beat 3)
+    // 7e. 6 faceted 3D tangential feeder crystal sparks spiraling into the flywheel (p4: 0.40 -> 0.60)
     const feederSpecs = [
-      { loopIdx: 1, baseAng: 0.22 * Math.PI, jadeMix: 0.35, startP: 0.52, endP: 0.59 },
-      { loopIdx: 2, baseAng: 1.16 * Math.PI, jadeMix: 0.58, startP: 0.55, endP: 0.62 },
-      { loopIdx: 1, baseAng: 1.38 * Math.PI, jadeMix: 0.42, startP: 0.58, endP: 0.65 },
-      { loopIdx: 3, baseAng: 0.08 * Math.PI, jadeMix: 0.85, startP: 0.61, endP: 0.68 },
-      { loopIdx: 2, baseAng: 0.66 * Math.PI, jadeMix: 0.64, startP: 0.64, endP: 0.71 },
-      { loopIdx: 3, baseAng: 0.92 * Math.PI, jadeMix: 0.88, startP: 0.67, endP: 0.74 },
+      { loopIdx: 1, baseAng: 0.22 * Math.PI, jadeMix: 0.35, startP: 0.40, endP: 0.50 },
+      { loopIdx: 2, baseAng: 1.16 * Math.PI, jadeMix: 0.58, startP: 0.42, endP: 0.52 },
+      { loopIdx: 1, baseAng: 1.38 * Math.PI, jadeMix: 0.42, startP: 0.44, endP: 0.54 },
+      { loopIdx: 3, baseAng: 0.08 * Math.PI, jadeMix: 0.85, startP: 0.46, endP: 0.56 },
+      { loopIdx: 2, baseAng: 0.66 * Math.PI, jadeMix: 0.64, startP: 0.48, endP: 0.58 },
+      { loopIdx: 3, baseAng: 0.92 * Math.PI, jadeMix: 0.88, startP: 0.50, endP: 0.60 },
     ] as const;
-    const feederNodeGeo = new THREE.SphereGeometry(0.038, 18, 18);
+    const feederNodeGeo = new THREE.OctahedronGeometry(0.052, 0);
     stage4Disposables.push(feederNodeGeo);
     const feederSegs = 48;
     const feederColorA = new THREE.Color('#FDE68A');
@@ -4125,14 +4384,14 @@ export function ObsidianRock3D({
       const entryCurve = new THREE.CatmullRomCurve3(
         [
           new THREE.Vector3(
-            (R + 0.64) * Math.cos(th - 0.50),
-            (R + 0.64) * Math.sin(th - 0.50),
-            0.12,
+            (R + 0.72) * Math.cos(th - 0.52),
+            (R + 0.72) * Math.sin(th - 0.52),
+            0.55,
           ),
           new THREE.Vector3(
-            (R + 0.22) * Math.cos(th - 0.20),
-            (R + 0.22) * Math.sin(th - 0.20),
-            0.03,
+            (R + 0.24) * Math.cos(th - 0.20),
+            (R + 0.24) * Math.sin(th - 0.20),
+            0.18,
           ),
           new THREE.Vector3(R * Math.cos(th), R * Math.sin(th), 0),
         ],
@@ -4140,16 +4399,16 @@ export function ObsidianRock3D({
         'centripetal',
         0.5,
       );
-      const trailGeo = new THREE.TubeGeometry(entryCurve, feederSegs, 0.012, 12, false);
+      const trailGeo = new THREE.TubeGeometry(entryCurve, feederSegs, 0.013, 12, false);
       stage4Disposables.push(trailGeo);
       const trailMat = new THREE.ShaderMaterial({
         vertexShader: CONVERSATION_THREAD_VERTEX,
         fragmentShader: GROW_LOOP_FRAGMENT,
         uniforms: {
           uTip: { value: 0 },
-          uBaseRadius: { value: 0.012 },
+          uBaseRadius: { value: 0.013 },
           uJadeMix: { value: spec.jadeMix },
-          uEnergy: { value: 0.95 },
+          uEnergy: { value: 0.98 },
           uClosed: { value: 0 },
           uFade: { value: 0 },
         },
@@ -4169,7 +4428,7 @@ export function ObsidianRock3D({
       host.group.add(nodeGroup);
       const tint = feederColorA.clone().lerp(feederColorB, spec.jadeMix);
       const coreMat = new THREE.MeshBasicMaterial({
-        color: tint.clone().multiplyScalar(1.35),
+        color: tint.clone().multiplyScalar(1.38),
         transparent: true,
         opacity: 0,
         depthWrite: false,
@@ -4188,7 +4447,7 @@ export function ObsidianRock3D({
       });
       stage4Mats.push(haloMat);
       const halo = new THREE.Sprite(haloMat);
-      halo.scale.set(0.125, 0.125, 1);
+      halo.scale.set(0.145, 0.145, 1);
       nodeGroup.add(halo);
 
       return {
@@ -4230,10 +4489,11 @@ export function ObsidianRock3D({
     growSparkHalo.scale.set(0.24, 0.24, 1);
     growSparkGroup.add(growSparkHalo);
 
-    // 7g. Beat 4 steady glowing center mark
+    // 7g. Compressed singularity point (mounted directly on stage4WorldGroup so it does not shrink during collapse!)
     const steadyMarkGroup = new THREE.Group();
+    steadyMarkGroup.position.copy(growCenterPos);
     steadyMarkGroup.visible = false;
-    stage4SystemGroup.add(steadyMarkGroup);
+    stage4WorldGroup.add(steadyMarkGroup);
 
     const aureoleGeo = new THREE.PlaneGeometry(4.2, 4.2);
     stage4Disposables.push(aureoleGeo);
@@ -4292,8 +4552,115 @@ export function ObsidianRock3D({
     });
     stage4Mats.push(markHaloMat);
     const markHaloSprite = new THREE.Sprite(markHaloMat);
-    markHaloSprite.scale.set(0.30, 0.30, 1);
+    markHaloSprite.scale.set(0.32, 0.32, 1);
     steadyMarkGroup.add(markHaloSprite);
+
+    // 7h. Closing Sequence — Evolved glossy obsidian bubble door reusing obsidianGeo (NOT added to stage4Disposables!)
+    const s4ObsidianDoorGroup = new THREE.Group();
+    s4ObsidianDoorGroup.position.copy(growCenterPos);
+    s4ObsidianDoorGroup.visible = false;
+    stage4WorldGroup.add(s4ObsidianDoorGroup);
+
+    const s4DoorUniforms = {
+      uPull: { value: 0 },
+      uEvolved: { value: 1 },
+      uOpacity: { value: 0 },
+    };
+    const s4ObsidianMat = new THREE.ShaderMaterial({
+      uniforms: s4DoorUniforms,
+      vertexShader: /* glsl */ `
+        varying vec3 vS4ObsNorm;
+        varying vec3 vS4ObsViewDir;
+        varying vec3 vS4ObsLocalPos;
+        void main() {
+          vS4ObsLocalPos = position;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vS4ObsViewDir = normalize(-mvPos.xyz);
+          vS4ObsNorm = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uPull;
+        uniform float uEvolved;
+        uniform float uOpacity;
+        varying vec3 vS4ObsNorm;
+        varying vec3 vS4ObsViewDir;
+        varying vec3 vS4ObsLocalPos;
+        void main() {
+          if (uOpacity < 0.004) discard;
+          vec3 N = normalize(vS4ObsNorm);
+          vec3 V = normalize(vS4ObsViewDir);
+          float ndotv = clamp(dot(N, V), 0.0, 1.0);
+
+          vec3 pCoord = vS4ObsLocalPos;
+          float angTwist = uPull * 4.4 * ndotv;
+          float cTw = cos(angTwist);
+          float sTw = sin(angTwist);
+          vec2 twistedXY = mat2(cTw, -sTw, sTw, cTw) * pCoord.xy;
+          vec3 pSpiral = vec3(twistedXY, pCoord.z) * (1.0 + uPull * 0.58);
+
+          vec3 q = pSpiral * 1.45 + 0.55 * vec3(
+            sin(pSpiral.y * 2.1 + pSpiral.z * 1.7),
+            cos(pSpiral.z * 2.3 - pSpiral.x * 1.6),
+            sin(pSpiral.x * 1.9 + pSpiral.y * 2.2)
+          );
+          float wispA = sin(q.x * 2.2 + cos(q.y * 2.7)) * 0.5 + 0.5;
+          float wispB = cos(q.y * 3.1 - sin(q.z * 2.9 + q.x)) * 0.5 + 0.5;
+          float wispC = sin((q.x + q.z) * 4.2 + wispA * 2.4) * 0.5 + 0.5;
+          float fineVein = smoothstep(0.36, 0.94, wispA * 0.48 + wispB * 0.34 + wispC * 0.18);
+          float velvetShift = smoothstep(0.18, 0.84, 0.52 + pSpiral.y * 0.34 - pSpiral.x * 0.32 + (wispA - 0.5) * 0.28);
+
+          // Deep jet-black liquid obsidian body
+          vec3 baseBody = vec3(0.010, 0.011, 0.018);
+          // Subtle internal velvet mineral veins evolved to warm amber-orange & deep emerald
+          vec3 amberVein = mix(vec3(0.05, 0.018, 0.004), vec3(0.28, 0.10, 0.018), fineVein);
+          vec3 jadeVein = mix(vec3(0.006, 0.036, 0.026), vec3(0.035, 0.17, 0.115), fineVein);
+          vec3 evolvedInternal = mix(amberVein, jadeVein, velvetShift * 0.54);
+
+          // Vortex singularity doorway opening during scroll-through zoom
+          float vortexRadius = 1.0 - ndotv;
+          float ringRadius = uPull * 0.72;
+          float outerClear = smoothstep(ringRadius - 0.04, ringRadius + 0.16, vortexRadius);
+          float outsideSingularity = mix(1.0, outerClear, uPull);
+
+          float ringDist = (vortexRadius - ringRadius) / 0.046;
+          float ringBand = exp(-ringDist * ringDist) * smoothstep(0.04, 0.30, uPull);
+          vec3 ringLight = mix(vec3(0.95, 0.44, 0.10), vec3(0.18, 0.78, 0.54), 0.32 + 0.38 * wispA);
+
+          // Glossy curved studio glass specular highlights (controlled below bloom blowout)
+          vec3 L1 = normalize(vec3(-0.48, 0.62, 0.62));
+          vec3 H1 = normalize(L1 + V);
+          float specSharp = pow(max(0.0, dot(N, H1)), 96.0) * 0.46;
+          float specSoft = pow(max(0.0, dot(N, H1)), 14.0) * 0.07;
+
+          vec3 L2 = normalize(vec3(0.68, -0.35, 0.64));
+          vec3 H2 = normalize(L2 + V);
+          float specWarm = pow(max(0.0, dot(N, H2)), 42.0) * 0.14;
+
+          // Distinct warm orange-amber Fresnel rim with a whisper of emerald
+          float rimEdge = pow(1.0 - ndotv, 4.6);
+          float innerGlow = pow(1.0 - ndotv, 2.6) * 0.09;
+          vec3 rimTint = mix(vec3(0.96, 0.42, 0.08), vec3(0.18, 0.72, 0.48), 0.24 * velvetShift);
+          rimTint = mix(rimTint, vec3(1.0, 0.84, 0.64), rimEdge * 0.24);
+
+          float sheenMask = fineVein * (0.25 + 0.75 * pow(ndotv, 0.9)) * outsideSingularity * uEvolved;
+          vec3 col = mix(vec3(0.004, 0.005, 0.008), baseBody, outsideSingularity);
+          col += evolvedInternal * sheenMask * 0.62;
+          col += (vec3(0.95, 0.97, 1.0) * specSharp + vec3(0.82, 0.88, 0.92) * specSoft + vec3(0.98, 0.56, 0.22) * specWarm) * outsideSingularity;
+          col += rimTint * (rimEdge * 0.92 + innerGlow) * outsideSingularity;
+          col += ringLight * ringBand * 0.95;
+
+          gl_FragColor = vec4(col, uOpacity);
+        }
+      `,
+      transparent: true,
+      depthWrite: true,
+    });
+    stage4Mats.push(s4ObsidianMat);
+    const s4ObsidianDoorMesh = new THREE.Mesh(obsidianGeo, s4ObsidianMat);
+    s4ObsidianDoorMesh.renderOrder = 8;
+    s4ObsidianDoorGroup.add(s4ObsidianDoorMesh);
 
     // Studio lights for Opening Velvet Obsidian (0% -> 60.5%)
     const ambient = new THREE.AmbientLight('#0E131D', 0.26);
@@ -4510,18 +4877,25 @@ export function ObsidianRock3D({
         return 0;
       }
 
-      // STAGE 04 — GROW: Seamless optical-axis continuation from Stage 03 exit (0, 3.35, -55.2) onto compounding loops at z = -82.0
+      // STAGE 04 — GROW: Seamless optical-axis entry -> 3/4 flywheel & crystal orbit -> flush center -> obsidian bubble door dive
       if (inStage4) {
-        const approachW = easeInOutCubic(Math.min(1, p4 / 0.52));
-        const growBack = isMobile ? 10.4 : 8.2;
+        const approachW = easeInOutCubic(Math.min(1, p4 / 0.42));
+        const growBack = isMobile ? 9.8 : 7.8;
         const targetZ = -82.0 + growBack;
-        const carryOut = easeInOutCubic(smoothstep(0.88, 1.0, p4));
-        const camZ = -55.2 + (targetZ - -55.2) * approachW - 1.4 * carryOut;
-        const lookZ = -67.0 + (-82.0 - -67.0) * approachW - 1.4 * carryOut;
+        const baseCamZ = -55.2 + (targetZ - -55.2) * approachW;
 
-        outPos.set(0, 3.35, camZ);
+        const orbitArc = Math.sin(smoothstep(0.05, 0.74, p4) * Math.PI);
+        const camX = (isMobile ? -1.35 : -2.45) * orbitArc;
+        const camY = 3.35 + (isMobile ? 0.68 : 1.05) * orbitArc;
+
+        const diveRaw = Math.max(0, Math.min(1, (p4 - 0.87) / 0.126));
+        const diveT = diveRaw * diveRaw * diveRaw;
+        const camZ = baseCamZ + (-82.0 + 0.45 - baseCamZ) * diveT;
+        const lookZ = -67.0 + (-82.0 - -67.0) * approachW - 3.0 * diveT;
+
+        outPos.set(camX, camY, camZ);
         outLook.set(0, 3.35, lookZ);
-        return 0;
+        return Math.sin(smoothstep(0.05, 0.74, p4) * Math.PI) * 0.025;
       }
 
       // STAGE 01 — TARGET JOURNEY (19.1% -> 85.5% of p1):
@@ -5392,13 +5766,27 @@ export function ObsidianRock3D({
         fusedHaloMat.opacity = fusedFade * 0.62;
       }
 
-      // Stage 04 Grow (Unbroken thread -> compounding loops -> feeder nodes -> steady glowing mark)
+      // Stage 04 Grow (3D Kinetic Flywheel + Obsidian-to-Emerald Crystal -> Collapse to Singularity -> Evolved Obsidian Bubble Door)
       if (stage4WorldGroup.visible) {
-        const s4ExitFade = 1 - smoothstep(0.93, 0.996, p4);
-        const growMix = easeInOutCubic(smoothstep(0.14, 0.68, p4));
+        const s4ExitFade = 1 - smoothstep(0.945, 0.996, p4);
+        const growMix = easeInOutCubic(smoothstep(0.10, 0.56, p4));
         const settleT = s.reducedMotion
           ? 1
-          : easeInOutCubic(smoothstep(0.74, 0.88, p4));
+          : easeInOutCubic(smoothstep(0.68, 0.84, p4));
+        const momentumProg = s.reducedMotion
+          ? 1
+          : smoothstep(0.08, 0.62, p4);
+        const collapseT = s.reducedMotion
+          ? 0
+          : easeInOutCubic(smoothstep(0.64, 0.76, p4));
+        const reformT = s.reducedMotion
+          ? 1
+          : easeInOutCubic(smoothstep(0.75, 0.87, p4));
+        const doorDiveRaw = s.reducedMotion
+          ? 0
+          : Math.max(0, Math.min(1, (p4 - 0.87) / 0.125));
+        const doorDiveEase = doorDiveRaw * doorDiveRaw * doorDiveRaw;
+        const doorFadeOut = 1 - smoothstep(0.95, 0.996, p4);
 
         stage2SkyMesh.visible = true;
         stage2SkyMesh.renderOrder = -100;
@@ -5406,13 +5794,18 @@ export function ObsidianRock3D({
         stage2SkyMat.uniforms.uAltitude.value = 1;
         stage2SkyMat.uniforms.uConvertMix.value = 1;
         stage2SkyMat.uniforms.uConvertLock.value = 1;
-        stage2SkyMat.uniforms.uGrowMix.value = growMix;
+        stage2SkyMat.uniforms.uGrowMix.value = growMix * (1 - 0.45 * reformT);
         stage2SkyMat.uniforms.uGrowSettle.value = settleT;
         stage2SkyMat.uniforms.uPortalWash.value = 0;
         stage2SkyMat.uniforms.uSceneFade.value = s4ExitFade;
         s.stage2Altitude = 1;
 
-        stage4DustMat.opacity = 0.24 * s4ExitFade;
+        // Grazing rim lights stay restrained during flywheel growth and dim as the custom-shader obsidian bubble emerges
+        s4AmberRimLight.intensity = 0.65 * (1 - 0.65 * reformT) * s4ExitFade;
+        s4KeyLight.intensity = 1.15 * (1 - 0.75 * reformT) * s4ExitFade;
+        s4JadeLight.intensity = 0.85 * (1 - 0.75 * reformT) * s4ExitFade;
+
+        stage4DustMat.opacity = 0.24 * s4ExitFade * (1 - 0.4 * reformT);
         if (!s.reducedMotion) {
           const s4DustAttr = stage4DustGeo.attributes.position as THREE.BufferAttribute;
           for (let i = 0; i < s4DustCount; i += 1) {
@@ -5426,14 +5819,17 @@ export function ObsidianRock3D({
           s4DustAttr.needsUpdate = true;
         }
 
-        const sysScale = (isMobile ? 0.62 : 1.0) * (1 - 0.04 * settleT);
+        const baseSysScale = isMobile ? 0.62 : 1.0;
+        const sysScale = baseSysScale * Math.max(0.001, 1 - collapseT * 0.985);
+        stage4SystemGroup.visible = collapseT < 0.992 && s4ExitFade > 0.005;
         stage4SystemGroup.scale.setScalar(sysScale);
+        stage4SystemGroup.rotation.z = collapseT * Math.PI * 1.4;
         stage4SystemGroup.updateMatrixWorld(true);
 
-        // Beat 1 incoming unbroken stem continuing Stage 03's steady beam into Loop 0's bottom entry
-        const stemProg = easeInOutCubic(smoothstep(0.0, 0.085, p4));
+        // Phase 1: incoming unbroken stem continuing Stage 03's steady beam into Loop 0
+        const stemProg = easeInOutCubic(smoothstep(0.0, 0.09, p4));
         const s4StemTip = s4StemHoldU + (1 - s4StemHoldU) * stemProg;
-        const s4StemFade = (1 - smoothstep(0.13, 0.25, p4)) * s4ExitFade;
+        const s4StemFade = (1 - smoothstep(0.14, 0.24, p4)) * s4ExitFade;
         const stemDraw = Math.floor(s4StemTip * s4StemSegs);
         s4StemGeo.setDrawRange(0, stemDraw * 20 * 6);
         s4StemMat.uniforms.uTip.value = s4StemTip;
@@ -5441,7 +5837,8 @@ export function ObsidianRock3D({
         s4StemMat.uniforms.uFade.value = s4StemFade;
         s4StemMesh.visible = s4StemTip > 0.005 && s4StemFade > 0.005;
 
-        // Beat 1 & 2: 4 widening, brightening compounding loops
+        // Phase 1: 4 widening, brightening compounding loops
+        const sysVis = (1 - smoothstep(0.90, 0.995, collapseT)) * s4ExitFade;
         for (let i = 0; i < growLoops.length; i += 1) {
           const loop = growLoops[i];
           const loopTip = easeInOutCubic(
@@ -5451,25 +5848,87 @@ export function ObsidianRock3D({
           const closed = smoothstep(0.97, 0.998, loopTip);
           const compoundLift =
             1 +
-            0.14 * smoothstep(loop.spec.endP, 0.74, p4) +
-            0.10 * settleT;
+            0.16 * smoothstep(loop.spec.endP, 0.64, p4) +
+            0.2 * collapseT;
 
           loop.geo.setDrawRange(0, loopDraw * 18 * 6);
           loop.mat.uniforms.uTip.value = loopTip;
           loop.mat.uniforms.uClosed.value = closed;
           loop.mat.uniforms.uEnergy.value = loop.spec.baseEnergy * compoundLift;
-          loop.mat.uniforms.uFade.value = s4ExitFade;
-          loop.mesh.visible = loopTip > 0.004 && s4ExitFade > 0.005;
+          loop.mat.uniforms.uFade.value = sysVis;
+          loop.mesh.visible = loopTip > 0.004 && sysVis > 0.005;
 
-          const tiltKeep = 1 - settleT;
+          const tiltKeep = 1 - collapseT;
           loop.group.rotation.set(
             loop.spec.tiltX * tiltKeep,
             loop.spec.tiltY * tiltKeep,
             s.reducedMotion
               ? 0
-              : elapsedSec * (0.045 - i * 0.008) * (1 - settleT * 0.85),
+              : (elapsedSec * (0.06 - i * 0.009) + momentumProg * 0.55) * (1 - collapseT * 0.5),
           );
         }
+
+        // Phase 1: 3-tier beveled kinetic flywheel spinning with compounding momentum
+        const flywheelSpeed = 0.22 + 0.85 * momentumProg;
+        const spinActive = s.reducedMotion ? 0 : 1;
+        for (let i = 0; i < s4FlywheelTiers.length; i += 1) {
+          const tier = s4FlywheelTiers[i];
+          const tierIn = easeInOutCubic(smoothstep(tier.startP, tier.endP, p4));
+          const tierOp = tierIn * sysVis;
+          tier.group.visible = tierOp > 0.005;
+          if (!tier.group.visible) continue;
+          tier.group.scale.setScalar(0.84 + 0.16 * tierIn);
+          const tiltKeep = 1 - collapseT;
+          tier.group.rotation.set(
+            tier.tiltX * tiltKeep,
+            tier.tiltY * tiltKeep,
+            (elapsedSec * flywheelSpeed * tier.speedMul * spinActive +
+              momentumProg * 2.2 * tier.speedMul) *
+              tier.dir,
+          );
+          tier.mat.opacity = tierOp * (i === 0 ? 0.94 : i === 1 ? 0.9 : 0.88);
+          tier.mat.emissiveIntensity =
+            (i === 0 ? 0.05 : i === 1 ? 0.05 : 0.07) +
+            0.09 * momentumProg +
+            0.16 * collapseT;
+        }
+
+        // Phase 1: Central obsidian seed + 12 nucleating obsidian-emerald/amber crystal shards
+        const seedIn = easeInOutCubic(smoothstep(0.06, 0.18, p4));
+        const seedOp = seedIn * sysVis;
+        s4SeedMesh.visible = seedOp > 0.005;
+        s4SeedMesh.scale.setScalar(0.18 + 0.82 * seedIn + 0.08 * momentumProg);
+        s4SeedMat.opacity = seedOp * 0.96;
+        s4SeedMat.emissiveIntensity = 0.05 + 0.12 * momentumProg + 0.25 * collapseT;
+        if (!s.reducedMotion) {
+          s4CrystalGroup.rotation.set(
+            Math.sin(elapsedSec * 0.45) * 0.18 * (1 - collapseT),
+            elapsedSec * 0.38 + momentumProg * 1.1,
+            elapsedSec * 0.12,
+          );
+        }
+
+        let maxAmberShard = 0;
+        let maxEmeraldShard = 0;
+        for (let i = 0; i < s4CrystalShards.length; i += 1) {
+          const sh = s4CrystalShards[i];
+          const growT = easeInOutCubic(
+            smoothstep(sh.startP, sh.startP + 0.12, p4),
+          );
+          sh.mesh.visible = growT > 0.006 && sysVis > 0.005;
+          if (!sh.mesh.visible) continue;
+          sh.mesh.scale.setScalar(0.001 + 0.999 * growT);
+          sh.mesh.position.y = sh.baseDist * (0.55 + 0.45 * growT);
+          if (sh.isEmerald) {
+            if (growT > maxEmeraldShard) maxEmeraldShard = growT;
+          } else if (growT > maxAmberShard) {
+            maxAmberShard = growT;
+          }
+        }
+        s4ShardAmberMat.opacity = maxAmberShard * sysVis * 0.96;
+        s4ShardEmeraldMat.opacity = maxEmeraldShard * sysVis * 0.96;
+        s4ShardAmberMat.emissiveIntensity = 0.08 + 0.11 * momentumProg;
+        s4ShardEmeraldMat.emissiveIntensity = 0.09 + 0.13 * momentumProg;
 
         // 3 delicate step-out curl bridges connecting each pass into the next
         for (let i = 0; i < growStepBridges.length; i += 1) {
@@ -5477,26 +5936,26 @@ export function ObsidianRock3D({
           const brTip = easeInOutCubic(smoothstep(br.startP, br.endP, p4));
           const brDraw = Math.floor(brTip * growBridgeSegs);
           const brAlpha =
-            (1 - 0.78 * smoothstep(br.endP, br.endP + 0.14, p4)) * s4ExitFade;
+            (1 - 0.78 * smoothstep(br.endP, br.endP + 0.14, p4)) * sysVis;
           br.geo.setDrawRange(0, brDraw * 12 * 6);
           br.mat.uniforms.uTip.value = brTip;
           br.mat.uniforms.uFade.value = brAlpha;
           br.mesh.visible = brTip > 0.005 && brAlpha > 0.005;
         }
 
-        // Beat 3: 6 calm tangential feeder nodes joining one by one & settling onto their host loops
+        // 6 faceted 3D tangential feeder crystal sparks spiraling into the flywheel
         for (let k = 0; k < growFeeders.length; k += 1) {
           const f = growFeeders[k];
           const joinT = easeInOutCubic(
             smoothstep(f.spec.startP, f.spec.endP, p4),
           );
-          if (joinT <= 0.004 || s4ExitFade <= 0.005) {
+          if (joinT <= 0.004 || sysVis <= 0.005) {
             f.trailMesh.visible = false;
             f.nodeGroup.visible = false;
             continue;
           }
 
-          const trailOp = Math.sin(joinT * Math.PI) * 0.78 * s4ExitFade;
+          const trailOp = Math.sin(joinT * Math.PI) * 0.82 * sysVis;
           const trailDraw = Math.floor(joinT * feederSegs);
           f.trailGeo.setDrawRange(0, trailDraw * 12 * 6);
           f.trailMat.uniforms.uTip.value = joinT;
@@ -5508,7 +5967,7 @@ export function ObsidianRock3D({
             f.nodeGroup.position.copy(s4SparkVec);
           } else {
             const postDockCarry =
-              smoothstep(f.spec.endP, 0.86, p4) * 0.55;
+              smoothstep(f.spec.endP, 0.72, p4) * 0.75;
             const ang = f.spec.baseAng + postDockCarry;
             f.nodeGroup.position.set(
               Math.cos(ang) * f.radius,
@@ -5516,15 +5975,18 @@ export function ObsidianRock3D({
               0,
             );
           }
+          if (!s.reducedMotion) {
+            f.nodeGroup.rotation.set(elapsedSec * 1.4 + k, elapsedSec * 1.8, 0);
+          }
 
-          const nodeAlpha = smoothstep(0.0, 0.25, joinT) * s4ExitFade;
+          const nodeAlpha = smoothstep(0.0, 0.25, joinT) * sysVis;
           f.nodeGroup.visible = nodeAlpha > 0.005;
-          f.coreMat.opacity = nodeAlpha * (0.85 + 0.15 * settleT);
-          f.haloMat.opacity = nodeAlpha * (0.58 + 0.14 * settleT);
+          f.coreMat.opacity = nodeAlpha * (0.88 + 0.12 * momentumProg);
+          f.haloMat.opacity = nodeAlpha * (0.6 + 0.16 * momentumProg);
         }
 
         // Leading momentum spark riding seamlessly from Stage 03's exit through Loop 0 -> Loop 3
-        const sparkFade = (1 - smoothstep(0.53, 0.58, p4)) * s4ExitFade;
+        const sparkFade = (1 - smoothstep(0.48, 0.54, p4)) * sysVis;
         growSparkGroup.visible = sparkFade > 0.005;
         if (growSparkGroup.visible) {
           stage4SystemGroup.updateMatrixWorld(true);
@@ -5561,15 +6023,36 @@ export function ObsidianRock3D({
           growSparkHaloMat.opacity = sparkFade * 0.64;
         }
 
-        // Beat 4: Steady, glowing center mark
-        const markAppear =
-          easeInOutCubic(smoothstep(0.73, 0.87, p4)) * s4ExitFade;
+        // Phase 2: Compressed singularity point igniting at (0, 3.35, -82) right before the obsidian bubble blooms
+        const singIn = easeInOutCubic(smoothstep(0.68, 0.76, p4));
+        const singOut = 1 - smoothstep(0.76, 0.82, p4);
+        const markAppear = singIn * singOut * s4ExitFade;
         steadyMarkGroup.visible = markAppear > 0.005;
+        steadyMarkGroup.scale.setScalar(0.7 + 0.45 * singIn);
         aureoleMat.uniforms.uSettle.value = markAppear;
         aureoleMat.uniforms.uFade.value = s4ExitFade;
-        sealRingMat.opacity = markAppear * 0.85;
+        sealRingMat.opacity = markAppear * 0.9;
         markCoreMat.opacity = markAppear;
-        markHaloMat.opacity = markAppear * 0.72;
+        markHaloMat.opacity = markAppear * 0.78;
+
+        // Phase 3: Re-formed glossy evolved obsidian bubble with warm orange-amber rim & closing vortex door dive
+        s4ObsidianDoorGroup.visible = reformT > 0.004 && doorFadeOut > 0.005;
+        if (s4ObsidianDoorGroup.visible) {
+          const doorScale =
+            (isMobile ? 0.68 : 0.8) *
+            (0.04 + 0.96 * reformT) *
+            (1 + doorDiveEase * 2.55);
+          s4ObsidianDoorGroup.scale.setScalar(doorScale);
+          if (!s.reducedMotion) {
+            s4ObsidianDoorGroup.rotation.set(
+              Math.sin(elapsedSec * 0.6) * 0.05,
+              elapsedSec * 0.16 + reformT * 1.4,
+              0,
+            );
+          }
+          s4DoorUniforms.uPull.value = smoothstep(0.85, 0.96, p4);
+          s4DoorUniforms.uOpacity.value = smoothstep(0.75, 0.8, p4) * doorFadeOut;
+        }
       }
 
       if (!inUniverse && !inStage2 && !inStage3 && !inStage4) {

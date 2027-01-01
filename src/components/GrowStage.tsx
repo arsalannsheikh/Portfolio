@@ -37,6 +37,8 @@ export const GrowStage = forwardRef<GrowStageHandle, GrowStageProps>(
     const rootRef = useRef<HTMLDivElement>(null);
     const hudRef = useRef<HTMLDivElement>(null);
     const progressFillRef = useRef<HTMLSpanElement>(null);
+    const cardRef = useRef<HTMLDivElement>(null);
+    const statusRef = useRef<HTMLSpanElement>(null);
 
     const [reducedVisible, setReducedVisible] = useState(false);
 
@@ -73,6 +75,12 @@ export const GrowStage = forwardRef<GrowStageHandle, GrowStageProps>(
           if (progressFillRef.current) {
             progressFillRef.current.style.transform = 'scaleX(0)';
           }
+          if (cardRef.current) {
+            cardRef.current.style.opacity = '0';
+          }
+          if (statusRef.current) {
+            statusRef.current.textContent = '';
+          }
         }
 
         function applyUpdate(enterAlpha: number, p4Raw: number) {
@@ -86,14 +94,39 @@ export const GrowStage = forwardRef<GrowStageHandle, GrowStageProps>(
 
           if (!visible) return;
 
-          // Bottom-left indicator waits until Stage 03's label has faded out (zero overlap)
+          // Bottom-left indicator waits until Stage 03's label fades out, then exits cleanly during the obsidian door dive
           if (hudRef.current) {
-            const hudFade =
+            const hudIn =
               p4 > 0.01 ? 1 : easeInOutCubic(smoothstep01(0.28, 0.96, enterAlpha));
-            hudRef.current.style.opacity = hudFade.toFixed(3);
+            const hudOut = 1 - smoothstep01(0.87, 0.95, p4);
+            hudRef.current.style.opacity = (hudIn * hudOut).toFixed(3);
           }
           if (progressFillRef.current) {
             progressFillRef.current.style.transform = `scaleX(${p4.toFixed(3)})`;
+          }
+
+          // Minimal boxless cinematic caption sequence matching Stage 03
+          if (cardRef.current && statusRef.current) {
+            const beats: [number, number, string][] = [
+              [0.12, 0.36, 'One win starts the flywheel.'],
+              [0.38, 0.62, 'Momentum compounds.'],
+              [0.76, 0.91, 'Step inside the work.'],
+            ];
+            let text = '';
+            let op = 0;
+            for (const [a, b, t] of beats) {
+              if (p4 >= a && p4 <= b) {
+                text = t;
+                op =
+                  smoothstep01(a, a + 0.04, p4) *
+                  (1 - smoothstep01(b - 0.04, b, p4));
+              }
+            }
+            if (statusRef.current.textContent !== text) {
+              statusRef.current.textContent = text;
+            }
+            cardRef.current.style.opacity = op.toFixed(3);
+            cardRef.current.style.letterSpacing = `${(0.02 + (1 - op) * 0.06).toFixed(3)}em`;
           }
         }
 
@@ -122,20 +155,25 @@ export const GrowStage = forwardRef<GrowStageHandle, GrowStageProps>(
               className="pointer-events-none absolute inset-0"
               style={{
                 backgroundImage:
-                  'radial-gradient(ellipse 58% 46% at 50% 45%, rgba(52, 211, 153, 0.14) 0%, rgba(245, 158, 11, 0.07) 44%, transparent 74%)',
+                  'radial-gradient(ellipse 58% 46% at 50% 45%, rgba(249, 115, 22, 0.16) 0%, rgba(52, 211, 153, 0.10) 42%, transparent 74%)',
               }}
             />
             <div
               aria-hidden="true"
               className="pointer-events-none absolute left-1/2 top-[45svh] flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
             >
-              <div className="relative flex h-56 w-56 items-center justify-center rounded-full border border-emerald-200/45 shadow-[0_0_52px_rgba(52,211,153,0.16)] sm:h-72 sm:w-72">
-                <div className="flex h-44 w-44 items-center justify-center rounded-full border border-emerald-300/35 sm:h-56 sm:w-56">
-                  <div className="flex h-32 w-32 items-center justify-center rounded-full border border-amber-300/35 sm:h-40 sm:w-40">
-                    <div className="flex h-20 w-20 items-center justify-center rounded-full border border-amber-200/30 bg-emerald-300/[0.04] sm:h-24 sm:w-24">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[#FEF3C7] shadow-[0_0_18px_rgba(52,211,153,0.85)]" />
-                    </div>
-                  </div>
+              <div className="relative flex h-56 w-56 items-center justify-center rounded-full border border-emerald-200/35 shadow-[0_0_52px_rgba(52,211,153,0.14)] sm:h-72 sm:w-72">
+                <div className="flex h-44 w-44 items-center justify-center rounded-full border border-amber-300/30 sm:h-56 sm:w-56">
+                  <div
+                    className="relative h-28 w-28 rounded-full sm:h-36 sm:w-36"
+                    style={{
+                      background:
+                        'radial-gradient(circle at 36% 32%, rgba(251, 146, 60, 0.22) 0%, rgba(16, 185, 129, 0.14) 30%, #050508 66%, #020306 100%)',
+                      boxShadow:
+                        'inset -8px -10px 24px rgba(249, 115, 22, 0.34), inset 6px 8px 18px rgba(52, 211, 153, 0.2), 0 0 36px rgba(249, 115, 22, 0.22)',
+                      border: '1px solid rgba(251, 146, 60, 0.45)',
+                    }}
+                  />
                 </div>
               </div>
             </div>
@@ -182,6 +220,20 @@ export const GrowStage = forwardRef<GrowStageHandle, GrowStageProps>(
         style={{ opacity: 0, visibility: 'hidden' }}
         className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
       >
+        {/* Minimal cinematic caption sequence matching Stage 03 */}
+        <div
+          ref={cardRef}
+          aria-hidden="true"
+          style={{ opacity: 0 }}
+          className="pointer-events-none absolute bottom-[19svh] left-1/2 z-20 -translate-x-1/2 whitespace-nowrap text-center [@media(max-height:600px)]:bottom-auto [@media(max-height:600px)]:top-[60px]"
+        >
+          <span
+            ref={statusRef}
+            className="text-xl font-light tracking-[0.02em] text-white/95 sm:text-2xl [@media(max-height:600px)]:text-base"
+            style={{ textShadow: '0 2px 24px rgba(0,0,0,0.9)' }}
+          />
+        </div>
+
         {/* Bottom-left Stage 04 Grow indicator matching Stages 01, 02, and 03 */}
         <div
           ref={hudRef}
