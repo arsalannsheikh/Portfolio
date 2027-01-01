@@ -863,9 +863,9 @@ const CLOUD_STRATA_FRAGMENT = /* glsl */ `
     if (alpha < 0.006) discard;
 
     // Lower strata: deep dark charcoal-slate & midnight-indigo thunderclouds; Upper strata: warm golden-apricot cloud-top ocean!
-    vec3 stormDark = vec3(0.0022, 0.0032, 0.0072);
-    vec3 stormMid = vec3(0.0065, 0.0095, 0.019);
-    vec3 stormRim = vec3(0.013, 0.019, 0.031);
+    vec3 stormDark = vec3(0.003, 0.0045, 0.010);
+    vec3 stormMid = vec3(0.011, 0.017, 0.032);
+    vec3 stormRim = vec3(0.026, 0.040, 0.064);
     vec3 stormCol = mix(stormDark, stormMid, smoothstep(0.15, 0.70, density * 0.7 + sunSlope * 0.3));
     stormCol = mix(stormCol, stormRim, pow(max(sunSlope, 0.0001), 1.8) * smoothstep(0.45, 0.85, n));
 
@@ -884,14 +884,14 @@ const CLOUD_STRATA_FRAGMENT = /* glsl */ `
     vec3 col = mix(stormCol, sunlitCol, topCrownMix);
 
     // Muffled thunderhead lightning flash glow + warm top-rim amber leak on breaking storm strata
-    col += vec3(0.14, 0.22, 0.44) * uFlash * (0.35 + 0.65 * density) * (1.0 - topCrownMix);
+    col += vec3(0.22, 0.34, 0.64) * uFlash * (0.40 + 0.60 * density) * (1.0 - topCrownMix);
     col += vec3(0.18, 0.072, 0.014) * smoothstep(0.14, 0.50, uAltitude) * uLayerNorm * (1.0 - topCrownMix);
 
     // Tight localized glow from our travelling signal (never paints a wide bright-blue floor!)
     float sigDist = distance(vWorldPos, uSignalPos);
-    float sigGlow = exp(-(sigDist * sigDist) / 4.2);
+    float sigGlow = exp(-(sigDist * sigDist) / 5.5);
     vec3 sigTint = mix(vec3(0.06, 0.46, 0.82), vec3(0.85, 0.42, 0.08), uAltitude);
-    col += sigTint * sigGlow * 0.055;
+    col += sigTint * sigGlow * 0.095;
 
     gl_FragColor = vec4(col, alpha);
   }
@@ -946,26 +946,26 @@ const CLOUD_PUFF_FRAGMENT = /* glsl */ `
     if (falloff < 0.008) discard;
 
     float distCam = distance(vWorldPos, cameraPosition);
-    float camClear = smoothstep(0.75, 2.9, distCam) * (1.0 - smoothstep(28.0, 44.0, distCam));
+    float camClear = smoothstep(0.6, 2.2, distCam) * (1.0 - smoothstep(28.0, 44.0, distCam));
     if (camClear < 0.008) discard;
 
     vec2 np = vUv * 3.4 + vec2(uSeed * 7.3 + uTime * 0.04, uSeed * 3.9);
     float billow = fbm4(np + fbm4(np * 1.4));
-    float puffAlpha = smoothstep(0.24, 0.72, billow * falloff * 1.38) * falloff * camClear * 0.68 * uSceneFade;
+    float puffAlpha = smoothstep(0.24, 0.72, billow * falloff * 1.38) * falloff * camClear * 0.82 * uSceneFade;
     if (puffAlpha < 0.006) discard;
 
     float topLight = clamp(vUv.y * 0.85 + billow * 0.35 - 0.15, 0.0, 1.0);
     // Zero premature orange puffs inside the dark storm (uAltitude < 0.36)!
     float crownMix = uIsTop * smoothstep(0.36, 0.68, uAltitude);
-    vec3 stormBody = mix(vec3(0.0022, 0.0032, 0.0075), vec3(0.011, 0.016, 0.028), topLight);
+    vec3 stormBody = mix(vec3(0.004, 0.006, 0.014), vec3(0.022, 0.034, 0.056), topLight);
     float flashDist = distance(vWorldPos, uFlashPos);
     float localFlash = uFlash * (0.22 + 0.78 * exp(-(flashDist * flashDist) / 46.0));
-    stormBody += vec3(0.24, 0.36, 0.72) * localFlash * (0.35 + 0.65 * billow) * (1.0 - crownMix);
+    stormBody += vec3(0.32, 0.50, 0.88) * localFlash * (0.42 + 0.58 * billow) * (1.0 - crownMix);
     vec3 goldCrown = mix(vec3(0.032, 0.020, 0.034), vec3(0.56, 0.23, 0.045), topLight * sqrt(max(topLight, 0.0)));
     vec3 col = mix(stormBody, goldCrown, crownMix);
 
     float sigDist = distance(vWorldPos, uSignalPos);
-    col += mix(vec3(0.06, 0.48, 0.86), vec3(0.85, 0.40, 0.08), crownMix) * exp(-(sigDist * sigDist) / 3.8) * 0.075;
+    col += mix(vec3(0.06, 0.48, 0.86), vec3(0.85, 0.40, 0.08), crownMix) * exp(-(sigDist * sigDist) / 6.5) * 0.16;
 
     gl_FragColor = vec4(col, puffAlpha);
   }
@@ -1062,9 +1062,27 @@ const GATEWAY_VEIL_FRAGMENT = /* glsl */ `
     float innerBorder = exp(d * 7.2);
     float centerDist = length(p * vec2(0.85, 0.55));
 
-    // Gentle upward liquid-light caustics + delicate double harmonic resonance ripple behind the Us <-> Buyer duet
+    // Gentle upward liquid-light caustics + etched-glass harmonic optical lens centered at (0.0, 0.14)
+    vec2 lensCenter = vec2(0.0, 0.14);
+    vec2 lp = p - lensCenter;
+    float lr = length(lp);
+    float lensFade = smoothstep(0.08, 0.65, uActivate);
+
+    float dR1 = (lr - 0.34) / 0.009;
+    float dR2 = (lr - 0.58) / 0.010;
+    float dR3 = (lr - 0.82) / 0.012;
+    float lensRings = (exp(-(dR1 * dR1)) * 0.72 + exp(-(dR2 * dR2)) * 0.55 + exp(-(dR3 * dR3)) * 0.38) * lensFade;
+
+    float tickSpan = smoothstep(0.62, 0.66, lr) * (1.0 - smoothstep(0.88, 0.92, lr));
+    float tickX = exp(-(lp.y * lp.y) / 0.00018) * tickSpan;
+    float tickY = exp(-(lp.x * lp.x) / 0.00018) * tickSpan;
+    float reticle = max(tickX, tickY) * 0.55 * lensFade;
+
+    float sheenCoord = (lp.x * 0.74 + lp.y * 0.67) - sin(uTime * 0.45) * 0.85;
+    float prismSheen = exp(-(sheenCoord * sheenCoord) / 0.055) * (0.14 + 0.16 * uActivate);
+
     float flow = sin(p.y * 3.6 - uTime * 1.5 + sin(p.x * 3.2 + uTime * 0.9) * 0.6) * 0.5 + 0.5;
-    float ripCenterDist = length((p - vec2(0.0, 0.56)) * vec2(0.95, 0.72));
+    float ripCenterDist = length(lp * vec2(0.95, 0.88));
     float ripRadiusA = uRipple * 1.7;
     float ripDA = (ripCenterDist - ripRadiusA) / 0.085;
     float ripEchoU = max(0.0, (uRipple - 0.2) / 0.8);
@@ -1081,16 +1099,19 @@ const GATEWAY_VEIL_FRAGMENT = /* glsl */ `
 
     vec3 warmGold = vec3(0.95, 0.48, 0.09);
     vec3 apricotGlow = vec3(1.18, 0.72, 0.26);
+    vec3 ivoryEtch = vec3(1.15, 0.96, 0.72);
     vec3 signalIce = vec3(0.22, 0.82, 1.12);
 
     vec3 col =
       (mix(warmGold * 0.14, apricotGlow * 0.24, flow) * (0.30 + 0.45 * uActivate) +
         mix(warmGold, signalIce, 0.36) * innerBorder * (0.34 + 0.48 * uActivate) +
-        mix(apricotGlow, signalIce, 0.45) * ripRing * 0.46) *
+        ivoryEtch * (lensRings * 0.56 + reticle * 0.52) +
+        mix(apricotGlow, signalIce, 0.38) * prismSheen * 0.38 +
+        mix(apricotGlow, signalIce, 0.45) * ripRing * 0.48) *
         openMask +
       apricotGlow * partRim * 0.55;
 
-    float veilAlpha = clamp((0.07 + innerBorder * 0.38 + uActivate * 0.10 + ripRing * 0.24) * openMask + partRim * 0.38, 0.0, 0.76) * uSceneFade;
+    float veilAlpha = clamp((0.07 + innerBorder * 0.38 + lensRings * 0.26 + reticle * 0.22 + prismSheen * 0.16 + uActivate * 0.10 + ripRing * 0.24) * openMask + partRim * 0.38, 0.0, 0.82) * uSceneFade;
     gl_FragColor = vec4(col, veilAlpha);
   }
 `;
@@ -1404,6 +1425,8 @@ const GROW_LOOP_FRAGMENT = /* glsl */ `
   uniform float uEnergy;
   uniform float uClosed;
   uniform float uFade;
+  uniform float uTime;
+  uniform float uPulsePhase;
   varying vec2 vUv;
   varying vec3 vViewNormal;
   varying vec3 vViewDir;
@@ -1431,7 +1454,11 @@ const GROW_LOOP_FRAGMENT = /* glsl */ `
     vec3 sheathCol = mix(goldSheath, jadeSheath, uJadeMix);
     vec3 coreCol = mix(goldCore, jadeCore, uJadeMix);
 
-    vec3 col = (sheathCol * 0.68 + coreCol * core * 1.05) * uEnergy;
+    float pulsePos = fract(vUv.x - uTime * 0.28 + uPulsePhase);
+    float pd = (pulsePos - 0.5) / 0.11;
+    float pulseBoost = exp(-(pd * pd)) * uClosed * 0.52;
+
+    vec3 col = (sheathCol * 0.68 + coreCol * core * 1.05) * uEnergy * (1.0 + pulseBoost);
     gl_FragColor = vec4(col * mask, min(1.0, mask * 0.95));
   }
 `;
@@ -2559,21 +2586,21 @@ export function ObsidianRock3D({
       stage2WorldGroup.add(cMesh);
     }
 
-    // 5d. 44 Camera-Facing 3D Volumetric Thundercloud Billows (16 along storm corridor + 28 wide flanking/upper golden sea!)
+    // 5d. 52 Camera-Facing 3D Volumetric Thundercloud Billows (24 along storm corridor + 28 wide flanking/upper golden sea!)
     const cloudPuffGeo = new THREE.PlaneGeometry(11.6, 7.8);
     stage2Disposables.push(cloudPuffGeo);
-    const cloudPuffs = Array.from({ length: 44 }, (_, i) => {
+    const cloudPuffs = Array.from({ length: 52 }, (_, i) => {
       const side = i % 2 === 0 ? -1 : 1;
-      const isCorridor = i < 16;
-      const z = isCorridor ? -3.2 - (i / 16) * 18.5 : -3.8 - ((i - 16) / 28) * 31.0;
-      const isTop = isCorridor ? 0.0 : (i - 16) / 28 > 0.4 ? 1.0 : 0.0;
+      const isCorridor = i < 24;
+      const z = isCorridor ? -2.8 - (i / 24) * 20.0 : -3.8 - ((i - 24) / 28) * 31.0;
+      const isTop = isCorridor ? 0.0 : (i - 24) / 28 > 0.4 ? 1.0 : 0.0;
       const y = isCorridor
-        ? -4.3 + (i % 5) * 0.88
+        ? -4.2 + (i % 6) * 0.82
         : isTop > 0.5
           ? -0.35 + (i % 3) * 0.42
           : -3.4 + (i % 4) * 0.68;
       const x = isCorridor
-        ? side * (1.35 + ((i * 1.31) % 2.4))
+        ? side * (1.05 + ((i * 1.31) % 2.15))
         : side * (3.6 + ((i * 1.73) % 5.8));
       const roll = ((i % 7) - 3) * 0.18;
 
@@ -2796,85 +2823,49 @@ export function ObsidianRock3D({
     stage2Halo.scale.set(0.11, 0.11, 1);
     stage2SparkGroup.add(stage2Halo);
 
-    // 5f-2. Act 1 Pure Weather: 24 Soft, Feathered 3D Wind-Mist Wisps (14 on mobile) drifting diagonally across the storm
-    const windWispCount = 24;
-    const stage2WindWispGeo = new THREE.PlaneGeometry(1, 1);
-    stage2Disposables.push(stage2WindWispGeo);
-    const stage2WindWispMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uOpacity: { value: 0 },
-        uTime: { value: 0 },
-      },
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform float uOpacity;
-        uniform float uTime;
-        varying vec2 vUv;
-        void main() {
-          if (uOpacity < 0.004) discard;
-          vec2 p = (vUv - 0.5) * 2.0;
-          // Slight organic shear curl so the mist streak never reads as a rigid line
-          float curl = sin(p.x * 2.6 + uTime * 1.4) * 0.14;
-          float crossDist = p.y - curl;
-          float softY = exp(-(crossDist * crossDist) * 7.5);
-          float softX = exp(-(p.x * p.x) * 2.6) * (1.0 - smoothstep(0.62, 1.0, abs(p.x)));
-          float mist = softY * softX;
-          if (mist < 0.004) discard;
-          vec3 col = mix(vec3(0.32, 0.46, 0.64), vec3(0.56, 0.70, 0.84), softY);
-          gl_FragColor = vec4(col * mist, mist * uOpacity);
-        }
-      `,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    stage2Mats.push(stage2WindWispMat);
-
-    const stage2WindWispGroup = new THREE.Group();
-    stage2WindWispGroup.visible = false;
-    stage2WorldGroup.add(stage2WindWispGroup);
-
-    const stage2WindWisps: Array<{
-      mesh: THREE.Mesh;
-      bx: number;
-      by: number;
-      bz: number;
-      speed: number;
-      phase: number;
-    }> = [];
-    for (let i = 0; i < windWispCount; i += 1) {
+    // 5f-2. Act 1 Fine Atmospheric Storm Mist Motes (no thick diagonal white bars!)
+    const stormMistCount = 90;
+    const stormMistArr = new Float32Array(stormMistCount * 3);
+    const stormMistBase = new Float32Array(stormMistCount * 3);
+    const stormMistSpeed = new Float32Array(stormMistCount);
+    for (let i = 0; i < stormMistCount; i += 1) {
       const rx = ((Math.sin(i * 43.17 + 1.9) * 43758.5453) % 1 + 1) % 1;
       const ry = ((Math.sin(i * 71.33 + 5.1) * 28461.123) % 1 + 1) % 1;
       const rz = ((Math.sin(i * 113.7 + 9.4) * 19384.712) % 1 + 1) % 1;
-      const bx = (rx - 0.5) * 12.5;
-      const by = -4.2 + ry * 4.8;
-      const bz = -3.8 - rz * 17.5;
-      const w = 2.2 + (i % 4) * 0.75;
-      const h = 0.28 + (i % 3) * 0.11;
-
-      const mesh = new THREE.Mesh(stage2WindWispGeo, stage2WindWispMat);
-      mesh.scale.set(w, h, 1);
-      // Tilt downward toward +X to match the crosswind direction bending the embers
-      mesh.rotation.set(0, 0, -0.44 - (i % 3) * 0.05);
-      mesh.renderOrder = 3;
-      stage2WindWispGroup.add(mesh);
-
-      stage2WindWisps.push({
-        mesh,
-        bx,
-        by,
-        bz,
-        speed: 0.95 + (i % 5) * 0.24,
-        phase: i * 0.67,
-      });
+      const bx = (rx - 0.5) * 14.0;
+      const by = -4.6 + ry * 5.2;
+      const bz = -2.5 - rz * 19.5;
+      stormMistArr[i * 3] = bx;
+      stormMistArr[i * 3 + 1] = by;
+      stormMistArr[i * 3 + 2] = bz;
+      stormMistBase[i * 3] = bx;
+      stormMistBase[i * 3 + 1] = by;
+      stormMistBase[i * 3 + 2] = bz;
+      stormMistSpeed[i] = 0.65 + (i % 5) * 0.22;
     }
+    const stage2StormMistGeo = new THREE.BufferGeometry();
+    stage2StormMistGeo.setAttribute(
+      'position',
+      new THREE.BufferAttribute(stormMistArr, 3),
+    );
+    stage2Disposables.push(stage2StormMistGeo);
+    const stage2StormMistMat = new THREE.PointsMaterial({
+      color: new THREE.Color('#64748B'),
+      map: softMoteTex,
+      size: 0.044,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    stage2Mats.push(stage2StormMistMat);
+    const stage2StormMist = new THREE.Points(
+      stage2StormMistGeo,
+      stage2StormMistMat,
+    );
+    stage2StormMist.renderOrder = 3;
+    stage2StormMist.visible = false;
+    stage2WorldGroup.add(stage2StormMist);
 
     // 5g. Act 1: 16 Wind-Sheared Generic Outreach Sparks (10 shown on mobile)
     // Weak scattered sparks launch up into the storm, get bent sideways by the crosswind (+X), flicker, and snuff out in the clouds!
@@ -3000,15 +2991,15 @@ export function ObsidianRock3D({
     });
     const s2DeflectTmp = new THREE.Vector3();
 
-    // 5h. Act 3: Inside Glass Gateway — Us (cool cyan) arrives, harmonic bridge arcs across, dormant Buyer wakes (warm gold)
+    // 5h. Act 3: Inside Glass Gateway — Optical Signal Prism centered at (0, 0.14, 0.06)
     const gatewayDuetGroup = new THREE.Group();
-    gatewayDuetGroup.position.set(0, 0.58, 0.06);
+    gatewayDuetGroup.position.set(0, 0.14, 0.06);
     gatewayDuetGroup.visible = false;
     gatewayGroup.add(gatewayDuetGroup);
 
     // Left node: Us
     const duetUsNode = new THREE.Group();
-    duetUsNode.position.set(-0.36, 0, 0);
+    duetUsNode.position.set(-0.50, 0, 0);
     gatewayDuetGroup.add(duetUsNode);
     const duetUsCoreMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(0.34, 1.05, 1.52),
@@ -3039,7 +3030,7 @@ export function ObsidianRock3D({
 
     // Right node: Buyer (starts dormant amber ember, wakes warm gold)
     const duetBuyerNode = new THREE.Group();
-    duetBuyerNode.position.set(0.36, 0, 0);
+    duetBuyerNode.position.set(0.50, 0, 0);
     gatewayDuetGroup.add(duetBuyerNode);
     const duetBuyerCoreMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(0.42, 0.26, 0.09),
@@ -3068,15 +3059,32 @@ export function ObsidianRock3D({
     duetBuyerHalo.renderOrder = 7;
     duetBuyerNode.add(duetBuyerHalo);
 
-    // Harmonic bridge arc connecting Us -> Buyer inside the upper gateway arch
+    // Central prism focus crystal glint crowning the harmonic bridge apex
+    const duetPrismGeo = new THREE.OctahedronGeometry(0.065, 0);
+    stage2Disposables.push(duetPrismGeo);
+    const duetPrismMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.32, 1.04, 0.62),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: false,
+    });
+    stage2Mats.push(duetPrismMat);
+    const duetPrismMesh = new THREE.Mesh(duetPrismGeo, duetPrismMat);
+    duetPrismMesh.position.set(0, 0.22, 0.04);
+    duetPrismMesh.renderOrder = 7;
+    gatewayDuetGroup.add(duetPrismMesh);
+
+    // Harmonic bridge arc connecting Us -> Buyer across the optical lens
     const DUET_BRIDGE_SEGS = 48;
     const DUET_BRIDGE_RADIAL = 12;
     const DUET_BRIDGE_RADIUS = TAIL_BASE_RADIUS * 0.42;
     const duetBridgeCurve = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(-0.36, 0, 0),
-        new THREE.Vector3(0, 0.15, 0.03),
-        new THREE.Vector3(0.36, 0, 0),
+        new THREE.Vector3(-0.50, 0, 0),
+        new THREE.Vector3(0, 0.22, 0.04),
+        new THREE.Vector3(0.50, 0, 0),
       ],
       false,
       'centripetal',
@@ -3367,116 +3375,6 @@ export function ObsidianRock3D({
     buyerHalo.scale.set(0.145, 0.145, 1);
     buyerSparkGroup.add(buyerHalo);
 
-    // 3D Fresnel glass-barrier shield + 3-axis counter-rotating tension rings around the retreating Buyer
-    const buyerShieldGroup = new THREE.Group();
-    buyerShieldGroup.visible = false;
-    buyerSparkGroup.add(buyerShieldGroup);
-
-    const buyerShieldShellGeo = new THREE.SphereGeometry(0.28, 36, 28);
-    stage3Disposables.push(buyerShieldShellGeo);
-    const buyerShieldShellMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uAlpha: { value: 0 },
-        uTime: { value: 0 },
-      },
-      vertexShader: /* glsl */ `
-        varying vec3 vNormalView;
-        varying vec3 vViewPos;
-        varying vec3 vLocalPos;
-        void main() {
-          vLocalPos = normalize(position);
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-          vViewPos = -mvPos.xyz;
-          vNormalView = normalize(normalMatrix * normal);
-          gl_Position = projectionMatrix * mvPos;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform float uAlpha;
-        uniform float uTime;
-        varying vec3 vNormalView;
-        varying vec3 vViewPos;
-        varying vec3 vLocalPos;
-        void main() {
-          vec3 N = normalize(vNormalView);
-          vec3 V = normalize(vViewPos);
-          float ndv = abs(dot(N, V));
-          float fresnel = pow(1.0 - clamp(ndv, 0.0, 1.0), 2.35);
-          // Delicate latitude interference bands so the sphere reads clearly in 3D space
-          float band = 0.72 + 0.28 * sin(vLocalPos.y * 22.0 - uTime * 2.2);
-          float rimSpec = pow(max(0.0, dot(N, normalize(vec3(-0.45, 0.65, 0.6)))), 12.0) * 0.45;
-          vec3 baseCol = mix(vec3(0.32, 0.56, 0.92), vec3(0.72, 0.89, 1.0), fresnel * band);
-          vec3 col = baseCol + vec3(0.85, 0.94, 1.0) * rimSpec;
-          float alpha = (0.04 + fresnel * 0.76 * band + rimSpec * 0.4) * uAlpha;
-          gl_FragColor = vec4(col * alpha, alpha);
-        }
-      `,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.FrontSide,
-    });
-    stage3Mats.push(buyerShieldShellMat);
-    const buyerShieldShellMesh = new THREE.Mesh(
-      buyerShieldShellGeo,
-      buyerShieldShellMat,
-    );
-    buyerShieldShellMesh.renderOrder = 7;
-    buyerShieldGroup.add(buyerShieldShellMesh);
-
-    const buyerShieldRingAGeo = new THREE.TorusGeometry(0.26, 0.006, 12, 64);
-    const buyerShieldRingBGeo = new THREE.TorusGeometry(0.34, 0.0045, 12, 64);
-    const buyerShieldRingCGeo = new THREE.TorusGeometry(0.21, 0.0035, 10, 56);
-    stage3Disposables.push(
-      buyerShieldRingAGeo,
-      buyerShieldRingBGeo,
-      buyerShieldRingCGeo,
-    );
-    const buyerShieldRingAMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#7DD3FC'),
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const buyerShieldRingBMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#CBD5E1'),
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const buyerShieldRingCMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#93C5FD'),
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    stage3Mats.push(
-      buyerShieldRingAMat,
-      buyerShieldRingBMat,
-      buyerShieldRingCMat,
-    );
-    const buyerShieldRingA = new THREE.Mesh(
-      buyerShieldRingAGeo,
-      buyerShieldRingAMat,
-    );
-    buyerShieldRingA.renderOrder = 7;
-    buyerShieldGroup.add(buyerShieldRingA);
-    const buyerShieldRingB = new THREE.Mesh(
-      buyerShieldRingBGeo,
-      buyerShieldRingBMat,
-    );
-    buyerShieldRingB.renderOrder = 7;
-    buyerShieldGroup.add(buyerShieldRingB);
-    const buyerShieldRingC = new THREE.Mesh(
-      buyerShieldRingCGeo,
-      buyerShieldRingCMat,
-    );
-    buyerShieldRingC.renderOrder = 7;
-    buyerShieldGroup.add(buyerShieldRingC);
-
     // 6d. 3 tip-to-tip 3D Z-bowed orbital reply pulses sweeping in front of and behind the timepiece
     const usHoldPt = usCurve.getPointAt(usHoldU);
     const buyerHoldPt = buyerCurve.getPointAt(buyerHoldU);
@@ -3572,26 +3470,6 @@ export function ObsidianRock3D({
     const outerLockMesh = new THREE.Mesh(outerLockGeo, outerLockMat);
     outerLockMesh.renderOrder = 4;
     outerLockGroup.add(outerLockMesh);
-
-    // 3rd tilted orbital gimbal ring settling flush as clarity locks
-    const gimbalRingGroup = new THREE.Group();
-    stage3LockGroup.add(gimbalRingGroup);
-    const gimbalGeo = new THREE.TorusGeometry(1.27, 0.014, 16, 96);
-    stage3Disposables.push(gimbalGeo);
-    const gimbalMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#D8A85A'),
-      emissive: new THREE.Color('#8A5A1C'),
-      emissiveIntensity: 0.28,
-      metalness: 0.9,
-      roughness: 0.2,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    });
-    stage3Mats.push(gimbalMat);
-    const gimbalMesh = new THREE.Mesh(gimbalGeo, gimbalMat);
-    gimbalMesh.renderOrder = 4;
-    gimbalRingGroup.add(gimbalMesh);
 
     const innerLockGroup = new THREE.Group();
     stage3LockGroup.add(innerLockGroup);
@@ -3984,14 +3862,14 @@ export function ObsidianRock3D({
     stage4DustPoints.renderOrder = 2;
     stage4WorldGroup.add(stage4DustPoints);
 
-    // 7b. Unbroken incoming stem continuing Stage 03's steady exiting beam into Win #1's glossy obsidian orb
+    // 7b. Unbroken incoming stem continuing Stage 03's steady exiting beam into Center Core Win #0
     const s4StemCurve = new THREE.CatmullRomCurve3(
       [
         new THREE.Vector3(0.0, 3.35, -52.0),
         new THREE.Vector3(0.0, 3.35, -63.0),
         new THREE.Vector3(0.0, 3.35, -74.0),
-        new THREE.Vector3(0.0, 2.72, -78.2),
-        new THREE.Vector3(0.0, 3.35 - 1.05, -82.0 + 0.45),
+        new THREE.Vector3(0.0, 3.38, -78.4),
+        new THREE.Vector3(0.0, 3.35 + 0.05, -82.0 + 0.35),
       ],
       false,
       'centripetal',
@@ -4033,25 +3911,34 @@ export function ObsidianRock3D({
     s4StemGeo.setDrawRange(0, 0);
     stage4WorldGroup.add(s4StemMesh);
 
-    // 7c. 1 -> 2 -> 4 Compounding Obsidian Cascade centered at (0, 3.35, -82.0)
+    // 7c. Full-Screen 16-Node Organic 3D Obsidian Constellation centered at (0, 3.35, -82.0)
     const stage4SystemGroup = new THREE.Group();
     stage4SystemGroup.position.copy(growCenterPos);
     stage4WorldGroup.add(stage4SystemGroup);
 
-    const s4OrbGeo = new THREE.SphereGeometry(0.28, 36, 28);
+    const s4OrbGeo = new THREE.SphereGeometry(0.30, 36, 28);
     stage4Disposables.push(s4OrbGeo);
 
     const s4NodeSpecs = [
-      // Tier 1: First Win
-      { pos: new THREE.Vector3(0.0, -1.05, 0.45), scale: 1.18, jadeMix: 0.06, litP: 0.09, showP: 0.02 },
-      // Tier 2: 2 Compounded Wins
-      { pos: new THREE.Vector3(-1.05, -0.05, -0.10), scale: 1.0, jadeMix: 0.42, litP: 0.24, showP: 0.14 },
-      { pos: new THREE.Vector3(1.05, 0.05, 0.15), scale: 1.0, jadeMix: 0.42, litP: 0.25, showP: 0.14 },
-      // Tier 3: 4 Compounded Wins
-      { pos: new THREE.Vector3(-1.68, 1.02, -0.55), scale: 0.88, jadeMix: 0.86, litP: 0.39, showP: 0.27 },
-      { pos: new THREE.Vector3(-0.56, 1.14, -0.20), scale: 0.9, jadeMix: 0.82, litP: 0.40, showP: 0.27 },
-      { pos: new THREE.Vector3(0.56, 1.10, -0.35), scale: 0.9, jadeMix: 0.82, litP: 0.41, showP: 0.27 },
-      { pos: new THREE.Vector3(1.68, 0.98, -0.60), scale: 0.88, jadeMix: 0.88, litP: 0.42, showP: 0.27 },
+      // Core (0)
+      { pos: new THREE.Vector3(0.0, 0.05, 0.35), scale: 1.45, jadeMix: 0.05, litP: 0.08, showP: 0.01 },
+      // Inner Ring (1-5)
+      { pos: new THREE.Vector3(-1.62, 0.80, 0.14), scale: 1.10, jadeMix: 0.32, litP: 0.21, showP: 0.10 },
+      { pos: new THREE.Vector3(1.58, 0.88, -0.06), scale: 1.12, jadeMix: 0.35, litP: 0.22, showP: 0.11 },
+      { pos: new THREE.Vector3(1.80, -0.66, 0.20), scale: 1.06, jadeMix: 0.38, litP: 0.23, showP: 0.12 },
+      { pos: new THREE.Vector3(-0.18, -1.24, -0.14), scale: 1.04, jadeMix: 0.34, litP: 0.23, showP: 0.12 },
+      { pos: new THREE.Vector3(-1.78, -0.52, -0.04), scale: 1.08, jadeMix: 0.36, litP: 0.22, showP: 0.11 },
+      // Outer Expansion Web (6-15, keeping lower-left elevated above HUD)
+      { pos: new THREE.Vector3(-3.48, 1.52, -0.62), scale: 0.86, jadeMix: 0.80, litP: 0.37, showP: 0.22 },
+      { pos: new THREE.Vector3(-1.08, 1.88, -0.44), scale: 0.90, jadeMix: 0.78, litP: 0.38, showP: 0.23 },
+      { pos: new THREE.Vector3(0.68, 1.94, -0.34), scale: 0.88, jadeMix: 0.82, litP: 0.39, showP: 0.24 },
+      { pos: new THREE.Vector3(3.36, 1.58, -0.56), scale: 0.86, jadeMix: 0.85, litP: 0.40, showP: 0.24 },
+      { pos: new THREE.Vector3(3.92, 0.20, -0.28), scale: 0.92, jadeMix: 0.88, litP: 0.41, showP: 0.25 },
+      { pos: new THREE.Vector3(3.42, -1.36, -0.50), scale: 0.86, jadeMix: 0.90, litP: 0.42, showP: 0.26 },
+      { pos: new THREE.Vector3(1.40, -1.80, -0.40), scale: 0.88, jadeMix: 0.84, litP: 0.41, showP: 0.25 },
+      { pos: new THREE.Vector3(-1.42, -1.68, -0.36), scale: 0.84, jadeMix: 0.82, litP: 0.40, showP: 0.25 },
+      { pos: new THREE.Vector3(-3.32, -0.92, -0.54), scale: 0.84, jadeMix: 0.86, litP: 0.39, showP: 0.24 },
+      { pos: new THREE.Vector3(-3.92, 0.28, -0.24), scale: 0.92, jadeMix: 0.84, litP: 0.38, showP: 0.23 },
     ] as const;
 
     const s4OrbVertex = /* glsl */ `
@@ -4087,8 +3974,8 @@ export function ObsidianRock3D({
         // Soft studio glass specular reflections
         vec3 L1 = normalize(vec3(-0.48, 0.65, 0.58));
         vec3 H1 = normalize(L1 + V);
-        float specSharp = pow(max(0.0, dot(N, H1)), 88.0) * 0.52;
-        float specSoft = pow(max(0.0, dot(N, H1)), 14.0) * 0.08;
+        float specSharp = pow(max(dot(N, H1), 0.0001), 88.0) * 0.58;
+        float specSoft = pow(max(dot(N, H1), 0.0001), 14.0) * 0.10;
 
         // Subtle organic subsurface mineral glow awakening when the arc strikes the orb
         float vein = sin(vLocalPos.x * 9.0 + vLocalPos.y * 7.0 + uTime * 0.8) * 0.5 + 0.5;
@@ -4096,13 +3983,13 @@ export function ObsidianRock3D({
         vec3 jadeCol = vec3(0.18, 0.86, 0.58);
         vec3 tint = mix(amberCol, jadeCol, uJadeMix);
 
-        float fresnel = pow(1.0 - ndotv, 3.6);
-        float rimBase = pow(1.0 - ndotv, 4.8) * 0.22;
-        float subGlow = pow(ndotv, 1.6) * (0.14 + 0.16 * vein) * uLit;
+        float fresnel = pow(max(1.0 - ndotv, 0.0001), 3.2);
+        float rimBase = pow(max(1.0 - ndotv, 0.0001), 4.6) * 0.28;
+        float subGlow = pow(max(ndotv, 0.0001), 1.5) * (0.18 + 0.22 * vein) * uLit;
 
         vec3 col = body;
         col += vec3(0.92, 0.96, 1.0) * specSharp + vec3(0.75, 0.84, 0.92) * specSoft;
-        col += tint * (rimBase + fresnel * (0.78 * uLit) + subGlow);
+        col += tint * (rimBase + fresnel * (0.95 * uLit) + subGlow);
 
         gl_FragColor = vec4(col, uOpacity);
       }
@@ -4154,8 +4041,8 @@ export function ObsidianRock3D({
       return { spec, group, mat, haloMat, halo };
     });
 
-    // 7d. 6 Branching 3D Light Arcs (1 -> 2, 2 -> 4) + 2 Sweeping Outer Return Loops (4 -> 1)
-    const s4ArcSegs = 96;
+    // 7d. 23 Organic 3D Curved Connections (5 Core->Inner, 10 Inner->Outer, 8 Peer Cross-Links & Feedback Loops)
+    const s4ArcSegs = 80;
     const s4ArcSpecs: Array<{
       from: number;
       to: number;
@@ -4166,86 +4053,35 @@ export function ObsidianRock3D({
       endP: number;
       isReturn?: boolean;
     }> = [
-      // 1 -> 2
-      {
-        from: 0,
-        to: 1,
-        ctrl: new THREE.Vector3(-0.62, -0.58, 0.42),
-        tubeR: 0.02,
-        jadeMix: 0.22,
-        startP: 0.12,
-        endP: 0.24,
-      },
-      {
-        from: 0,
-        to: 2,
-        ctrl: new THREE.Vector3(0.62, -0.52, 0.52),
-        tubeR: 0.02,
-        jadeMix: 0.22,
-        startP: 0.13,
-        endP: 0.25,
-      },
-      // 2 -> 4
-      {
-        from: 1,
-        to: 3,
-        ctrl: new THREE.Vector3(-1.52, 0.46, -0.12),
-        tubeR: 0.018,
-        jadeMix: 0.68,
-        startP: 0.27,
-        endP: 0.39,
-      },
-      {
-        from: 1,
-        to: 4,
-        ctrl: new THREE.Vector3(-0.82, 0.64, 0.06),
-        tubeR: 0.018,
-        jadeMix: 0.64,
-        startP: 0.28,
-        endP: 0.4,
-      },
-      {
-        from: 2,
-        to: 5,
-        ctrl: new THREE.Vector3(0.82, 0.66, 0.12),
-        tubeR: 0.018,
-        jadeMix: 0.64,
-        startP: 0.29,
-        endP: 0.41,
-      },
-      {
-        from: 2,
-        to: 6,
-        ctrl: new THREE.Vector3(1.52, 0.52, -0.08),
-        tubeR: 0.018,
-        jadeMix: 0.72,
-        startP: 0.3,
-        endP: 0.42,
-      },
-      // Closed-loop return momentum streams feeding back to the base
-      {
-        from: 3,
-        to: 0,
-        ctrl: new THREE.Vector3(-2.35, -0.25, 0.18),
-        tubeR: 0.014,
-        jadeMix: 0.9,
-        startP: 0.43,
-        endP: 0.57,
-        isReturn: true,
-      },
-      {
-        from: 6,
-        to: 0,
-        ctrl: new THREE.Vector3(2.35, -0.2, 0.22),
-        tubeR: 0.014,
-        jadeMix: 0.9,
-        startP: 0.44,
-        endP: 0.58,
-        isReturn: true,
-      },
+      // 5 Core -> Inner Ring
+      { from: 0, to: 1, ctrl: new THREE.Vector3(-0.78, 0.62, 0.52), tubeR: 0.022, jadeMix: 0.22, startP: 0.09, endP: 0.21 },
+      { from: 0, to: 2, ctrl: new THREE.Vector3(0.82, 0.72, 0.42), tubeR: 0.022, jadeMix: 0.22, startP: 0.10, endP: 0.22 },
+      { from: 0, to: 3, ctrl: new THREE.Vector3(1.02, -0.48, 0.62), tubeR: 0.022, jadeMix: 0.22, startP: 0.11, endP: 0.23 },
+      { from: 0, to: 4, ctrl: new THREE.Vector3(0.18, -0.68, 0.46), tubeR: 0.022, jadeMix: 0.22, startP: 0.12, endP: 0.23 },
+      { from: 0, to: 5, ctrl: new THREE.Vector3(-1.04, -0.34, 0.50), tubeR: 0.022, jadeMix: 0.22, startP: 0.13, endP: 0.24 },
+      // 10 Inner Ring -> Outer Web
+      { from: 1, to: 6, ctrl: new THREE.Vector3(-2.65, 1.48, 0.08), tubeR: 0.017, jadeMix: 0.70, startP: 0.24, endP: 0.38 },
+      { from: 1, to: 7, ctrl: new THREE.Vector3(-1.55, 1.56, 0.12), tubeR: 0.017, jadeMix: 0.68, startP: 0.25, endP: 0.39 },
+      { from: 1, to: 15, ctrl: new THREE.Vector3(-2.96, 0.76, 0.22), tubeR: 0.017, jadeMix: 0.72, startP: 0.25, endP: 0.39 },
+      { from: 2, to: 8, ctrl: new THREE.Vector3(1.32, 1.66, 0.08), tubeR: 0.017, jadeMix: 0.72, startP: 0.26, endP: 0.40 },
+      { from: 2, to: 9, ctrl: new THREE.Vector3(2.68, 1.42, -0.02), tubeR: 0.017, jadeMix: 0.76, startP: 0.26, endP: 0.40 },
+      { from: 3, to: 10, ctrl: new THREE.Vector3(3.04, -0.04, 0.26), tubeR: 0.017, jadeMix: 0.80, startP: 0.27, endP: 0.41 },
+      { from: 3, to: 11, ctrl: new THREE.Vector3(2.82, -1.26, 0.10), tubeR: 0.017, jadeMix: 0.82, startP: 0.28, endP: 0.42 },
+      { from: 4, to: 12, ctrl: new THREE.Vector3(0.66, -1.86, 0.02), tubeR: 0.017, jadeMix: 0.76, startP: 0.28, endP: 0.42 },
+      { from: 4, to: 13, ctrl: new THREE.Vector3(-0.92, -1.78, 0.08), tubeR: 0.017, jadeMix: 0.74, startP: 0.29, endP: 0.43 },
+      { from: 5, to: 14, ctrl: new THREE.Vector3(-2.72, -1.04, 0.04), tubeR: 0.017, jadeMix: 0.78, startP: 0.27, endP: 0.41 },
+      // 8 Peer Cross-Links & Feedback Loops
+      { from: 1, to: 2, ctrl: new THREE.Vector3(0.0, 1.32, 0.24), tubeR: 0.013, jadeMix: 0.88, startP: 0.40, endP: 0.53, isReturn: true },
+      { from: 2, to: 3, ctrl: new THREE.Vector3(2.26, 0.16, 0.34), tubeR: 0.013, jadeMix: 0.90, startP: 0.41, endP: 0.54, isReturn: true },
+      { from: 3, to: 4, ctrl: new THREE.Vector3(0.96, -1.36, 0.24), tubeR: 0.013, jadeMix: 0.92, startP: 0.42, endP: 0.55, isReturn: true },
+      { from: 4, to: 5, ctrl: new THREE.Vector3(-1.24, -1.24, 0.18), tubeR: 0.013, jadeMix: 0.90, startP: 0.43, endP: 0.56, isReturn: true },
+      { from: 5, to: 1, ctrl: new THREE.Vector3(-2.24, 0.18, 0.28), tubeR: 0.013, jadeMix: 0.90, startP: 0.44, endP: 0.57, isReturn: true },
+      { from: 7, to: 8, ctrl: new THREE.Vector3(-0.22, 2.38, -0.18), tubeR: 0.013, jadeMix: 0.94, startP: 0.45, endP: 0.58, isReturn: true },
+      { from: 15, to: 6, ctrl: new THREE.Vector3(-4.22, 1.18, -0.18), tubeR: 0.013, jadeMix: 0.92, startP: 0.46, endP: 0.58, isReturn: true },
+      { from: 10, to: 11, ctrl: new THREE.Vector3(4.28, -0.78, -0.16), tubeR: 0.013, jadeMix: 0.95, startP: 0.48, endP: 0.59, isReturn: true },
     ];
 
-    const s4CascadeArcs = s4ArcSpecs.map((spec) => {
+    const s4CascadeArcs = s4ArcSpecs.map((spec, idx) => {
       const p0 = s4NodeSpecs[spec.from].pos;
       const p1 = s4NodeSpecs[spec.to].pos;
       const curve = new THREE.QuadraticBezierCurve3(p0, spec.ctrl, p1);
@@ -4263,6 +4099,8 @@ export function ObsidianRock3D({
           uEnergy: { value: spec.isReturn ? 0.78 : 1.04 },
           uClosed: { value: 0 },
           uFade: { value: 0 },
+          uTime: { value: 0 },
+          uPulsePhase: { value: idx * 0.29 },
         },
         transparent: true,
         blending: THREE.AdditiveBlending,
@@ -4713,16 +4551,16 @@ export function ObsidianRock3D({
         return 0;
       }
 
-      // STAGE 04 — GROW: Seamless optical-axis entry -> 3/4 flywheel & crystal orbit -> flush center -> obsidian bubble door dive
+      // STAGE 04 — GROW: Seamless optical-axis entry -> wide full-screen framing -> obsidian bubble door dive
       if (inStage4) {
         const approachW = easeInOutCubic(Math.min(1, p4 / 0.42));
-        const growBack = isMobile ? 9.8 : 7.8;
+        const growBack = isMobile ? 9.2 : 6.4;
         const targetZ = -82.0 + growBack;
         const baseCamZ = -55.2 + (targetZ - -55.2) * approachW;
 
         const orbitArc = Math.sin(smoothstep(0.05, 0.74, p4) * Math.PI);
-        const camX = (isMobile ? -1.35 : -2.45) * orbitArc;
-        const camY = 3.35 + (isMobile ? 0.68 : 1.05) * orbitArc;
+        const camX = (isMobile ? -0.95 : -1.65) * orbitArc;
+        const camY = 3.35 + (isMobile ? 0.45 : 0.72) * orbitArc;
 
         const diveRaw = Math.max(0, Math.min(1, (p4 - 0.87) / 0.126));
         const diveT = diveRaw * diveRaw * diveRaw;
@@ -5225,26 +5063,23 @@ export function ObsidianRock3D({
         stage2CoreMat.opacity = s2DotAlpha;
         stage2HaloMat.opacity = s2DotAlpha * 0.58;
 
-        // Act 1 Pure Weather: Soft, feathered 3D wind-mist wisps drifting diagonally across the storm clouds
-        const wispAlpha = s.reducedMotion
+        // Act 1 Fine Atmospheric Storm Mist drifting gently diagonally through the storm
+        const mistAlpha = s.reducedMotion
           ? 0
-          : s2EnterFade * (1 - smoothstep(0.16, 0.44, altitude)) * cloudExit;
-        stage2WindWispGroup.visible = wispAlpha > 0.005;
-        if (stage2WindWispGroup.visible) {
-          stage2WindWispMat.uniforms.uOpacity.value = 0.13 * wispAlpha;
-          stage2WindWispMat.uniforms.uTime.value = elapsedSec;
-          const activeWisps = isMobile ? 14 : stage2WindWisps.length;
-          for (let i = 0; i < stage2WindWisps.length; i += 1) {
-            const w = stage2WindWisps[i];
-            if (i >= activeWisps) {
-              w.mesh.visible = false;
-              continue;
+          : 0.22 * stormIntensity * s2EnterFade * cloudExit;
+        stage2StormMist.visible = mistAlpha > 0.005;
+        if (stage2StormMist.visible) {
+          stage2StormMistMat.opacity = mistAlpha;
+          if (!s.reducedMotion) {
+            const mistAttr = stage2StormMistGeo.attributes
+              .position as THREE.BufferAttribute;
+            for (let i = 0; i < stormMistCount; i += 1) {
+              const drift = ((elapsedSec * stormMistSpeed[i] + i * 0.43) % 6.0) / 6.0;
+              const mx = stormMistBase[i * 3] - 2.2 + drift * 4.4;
+              const my = stormMistBase[i * 3 + 1] + 1.1 - drift * 2.2;
+              mistAttr.setXY(i, mx, my);
             }
-            w.mesh.visible = true;
-            const cycle = ((elapsedSec * w.speed + w.phase) % 5.6) / 5.6;
-            const x = w.bx - 3.2 + cycle * 7.2;
-            const y = w.by + 1.4 - cycle * 3.2;
-            w.mesh.position.set(x, y, w.bz);
+            mistAttr.needsUpdate = true;
           }
         }
 
@@ -5330,6 +5165,21 @@ export function ObsidianRock3D({
           duetBridgeMat.uniforms.uTime.value = elapsedSec;
           duetBridgeMat.uniforms.uFade.value = duetExit * smoothstep(0.66, 0.7, p2);
           duetBridgeMesh.visible = bridgeTip > 0.008 && duetExit > 0.01;
+
+          const prismGlow =
+            smoothstep(0.69, 0.76, p2) * (0.6 + 0.4 * buyerWake) * duetExit;
+          duetPrismMesh.visible = prismGlow > 0.006;
+          if (duetPrismMesh.visible) {
+            duetPrismMat.opacity = prismGlow * 0.92;
+            duetPrismMesh.scale.setScalar(0.68 + 0.52 * prismGlow * buyerBreath);
+            if (!s.reducedMotion) {
+              duetPrismMesh.rotation.set(
+                elapsedSec * 0.55,
+                elapsedSec * 0.9,
+                0.28,
+              );
+            }
+          }
         }
       }
 
@@ -5387,7 +5237,7 @@ export function ObsidianRock3D({
           1.0,
         );
 
-        // Beat 1 & 2: Sweeping Foreground-to-Ring Embrace with prominent Buyer reluctance & 3D retreat
+        // Beat 1 & 2: Sweeping Foreground-to-Ring Embrace with calm Buyer pause & gentle hold-back
         const approachT = easeInOutCubic(smoothstep(0.01, 0.22, effP3));
         const closeT = easeInOutCubic(smoothstep(0.45, 0.58, effP3));
         const hesHoldMask =
@@ -5395,11 +5245,7 @@ export function ObsidianRock3D({
         const hesAttempt = s.reducedMotion
           ? 0
           : Math.pow(0.5 + 0.5 * Math.sin(elapsedSec * 1.45), 2.0);
-        const hesTremble = s.reducedMotion
-          ? 0
-          : Math.sin(elapsedSec * 13.5) * 0.014 * hesAttempt;
-        const buyerHesBreath =
-          (-0.11 * hesAttempt + hesTremble) * hesHoldMask;
+        const buyerHesBreath = -0.055 * hesAttempt * hesHoldMask;
 
         const usTip = Math.min(
           1,
@@ -5439,24 +5285,18 @@ export function ObsidianRock3D({
         buyerRibbonMat.uniforms.uFade.value = s3Vis;
         buyerRibbonMesh.visible = buyerTip > 0.005 && s3Vis > 0.006;
 
-        // Prominent 3D retreat/recoil offset pulling Buyer outward & forward during hesitation
+        // Calm, deliberate hold-back offset pulling Buyer gently outward during pause
         const retreatWave = 0.62 + 0.38 * hesAttempt;
         const buyerRetreat = hesHoldMask * retreatWave;
-        const trembleX = s.reducedMotion
-          ? 0
-          : Math.sin(elapsedSec * 14.0) * 0.032 * hesHoldMask;
-        const trembleY = s.reducedMotion
-          ? 0
-          : Math.cos(elapsedSec * 11.5) * 0.022 * hesHoldMask;
 
         buyerCurve.getPointAt(buyerTip, s3BuyerSparkVec);
-        s3BuyerSparkVec.x += buyerRetreat * 0.72 + trembleX;
-        s3BuyerSparkVec.y += buyerRetreat * -0.18 + trembleY;
-        s3BuyerSparkVec.z += buyerRetreat * 0.76;
+        s3BuyerSparkVec.x += buyerRetreat * 0.28;
+        s3BuyerSparkVec.y += buyerRetreat * -0.06;
+        s3BuyerSparkVec.z += buyerRetreat * 0.24;
         buyerSparkGroup.position.copy(s3BuyerSparkVec);
         buyerSparkGroup.visible = sparkHandoff > 0.006;
 
-        // Shift Buyer unmistakably to cool guarded frost-slate during reluctance, warming to amber-gold on clarity
+        // Shift Buyer gently to cool frost-ivory during pause, warming to amber-gold on clarity
         const coolMix = hesHoldMask * (1 - clearProg * 0.85);
         const warmR = 1.28 + 0.14 * clearProg;
         const warmG = 1.18 - 0.22 * clearProg;
@@ -5471,43 +5311,8 @@ export function ObsidianRock3D({
           0.94 + (0.83 - 0.94) * coolMix,
           0.90 + (0.99 - 0.90) * coolMix,
         );
-        buyerCoreMat.opacity = sparkHandoff * (0.92 + 0.08 * clearProg);
-        buyerHaloMat.opacity =
-          sparkHandoff * (0.62 + 0.16 * coolMix) *
-          (s.reducedMotion ? 1 : 0.9 + 0.1 * Math.sin(elapsedSec * 8.0) * hesHoldMask);
-
-        // 3D Fresnel glass-barrier shell & 3-axis counter-rotating tension rings that expand & dissolve as doubt clears
-        const dissolveT = smoothstep(0.45, 0.60, effP3);
-        const shieldShow =
-          smoothstep(0.19, 0.25, effP3) * (1 - dissolveT) * sparkHandoff;
-        const shieldAlpha = shieldShow * (0.56 + 0.34 * hesAttempt);
-        buyerShieldGroup.visible = shieldAlpha > 0.006;
-        if (buyerShieldGroup.visible) {
-          const expandScale =
-            (0.95 + 0.13 * hesAttempt) * (1 + dissolveT * 1.35);
-          const spinMul = s.reducedMotion ? 0 : 1;
-          buyerShieldGroup.scale.setScalar(expandScale);
-          buyerShieldShellMat.uniforms.uAlpha.value = shieldAlpha * 0.85;
-          buyerShieldShellMat.uniforms.uTime.value = elapsedSec;
-          buyerShieldRingAMat.opacity = shieldAlpha * 0.78;
-          buyerShieldRingBMat.opacity = shieldAlpha * 0.54;
-          buyerShieldRingCMat.opacity = shieldAlpha * 0.42;
-          buyerShieldRingA.rotation.set(
-            0.62 + elapsedSec * 1.35 * spinMul,
-            -0.55 + elapsedSec * 0.8 * spinMul,
-            0.35,
-          );
-          buyerShieldRingB.rotation.set(
-            -0.48 - elapsedSec * 1.05 * spinMul,
-            0.72 - elapsedSec * 1.8 * spinMul,
-            -0.25,
-          );
-          buyerShieldRingC.rotation.set(
-            1.15 - elapsedSec * 0.9 * spinMul,
-            0.25 + elapsedSec * 1.55 * spinMul,
-            0.85,
-          );
-        }
+        buyerCoreMat.opacity = sparkHandoff * (0.78 + 0.22 * clearProg);
+        buyerHaloMat.opacity = sparkHandoff * (0.54 + 0.14 * clearProg);
 
         // 3 tip-to-tip 3D bowed orbital reply pulses
         for (let i = 0; i < exchangeArcs.length; i += 1) {
@@ -5542,15 +5347,6 @@ export function ObsidianRock3D({
           -0.88 * spinPhase + hesTilt * 0.5,
           -hesTilt * 0.7,
         );
-        // 3rd tilted orbital gimbal ring settles smoothly flush into the timepiece as clarity locks
-        const gimbalUnsettled = 1 - clearProg;
-        gimbalRingGroup.rotation.set(
-          0.58 * gimbalUnsettled + hesTilt * 0.85,
-          -0.42 * gimbalUnsettled + (s.reducedMotion ? 0 : elapsedSec * 0.35 * gimbalUnsettled),
-          0.18 * gimbalUnsettled,
-        );
-        gimbalMat.opacity = (0.58 + 0.42 * lockFlash) * ringVis;
-        gimbalMat.emissiveIntensity = 0.24 + 0.58 * lockFlash;
 
         outerLockMat.uniforms.uActivate.value = lockFlash;
         outerLockMat.uniforms.uTime.value = elapsedSec;
@@ -5594,8 +5390,8 @@ export function ObsidianRock3D({
         const pausePull = 0.68 - 0.48 * Math.pow(reachWave, 1.45);
         const tickSlip = s.reducedMotion
           ? 0
-          : (Math.pow(0.5 + 0.5 * Math.sin(elapsedSec * 1.45 + 0.6), 2.4) * -0.34 +
-              Math.sin(elapsedSec * 14.0) * 0.024) *
+          : Math.pow(0.5 + 0.5 * Math.sin(elapsedSec * 1.45 + 0.6), 2.4) *
+            -0.14 *
             hesHoldMask;
         const hourHesOffset = pausePull * hesAmp + tickSlip * 0.58;
         const minHesOffset =
@@ -5675,7 +5471,7 @@ export function ObsidianRock3D({
           s4DustAttr.needsUpdate = true;
         }
 
-        const baseSysScale = isMobile ? 0.58 : 0.96;
+        const baseSysScale = isMobile ? 0.56 : 1.0;
         const sysScale = baseSysScale * Math.max(0.001, 1 - collapseT * 0.985);
         const sysVis = (1 - smoothstep(0.88, 0.995, collapseT)) * s4ExitFade;
         stage4SystemGroup.visible = collapseT < 0.992 && s4ExitFade > 0.005;
@@ -5754,6 +5550,7 @@ export function ObsidianRock3D({
           arc.geo.setDrawRange(0, drawSegs * 14 * 6);
           arc.mat.uniforms.uTip.value = arcTip;
           arc.mat.uniforms.uClosed.value = closed;
+          arc.mat.uniforms.uTime.value = elapsedSec;
           arc.mat.uniforms.uEnergy.value =
             (arc.spec.isReturn ? 0.78 : 1.04) * (1 + 0.18 * collapseT);
           arc.mat.uniforms.uFade.value = arcFade;

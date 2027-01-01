@@ -28,8 +28,8 @@ function smoothstep01(e0: number, e1: number, x: number): number {
 const GROW_COPY = {
   num: '04',
   label: 'Grow',
-  headline: 'Turn one win into steady growth.',
-  support: 'Each closed loop feeds the next and builds lasting momentum.',
+  headline: 'One win becomes a system.',
+  support: 'Every conversation compounds into lasting momentum.',
 } as const;
 
 export const GrowStage = forwardRef<GrowStageHandle, GrowStageProps>(
@@ -108,9 +108,9 @@ export const GrowStage = forwardRef<GrowStageHandle, GrowStageProps>(
           // Minimal boxless cinematic caption sequence matching Stage 03
           if (cardRef.current && statusRef.current) {
             const beats: [number, number, string][] = [
-              [0.08, 0.30, 'One win sparks the next.'],
-              [0.34, 0.60, 'Growth compounds.'],
-              [0.76, 0.91, 'Step inside the work.'],
+              [0.07, 0.26, 'First win lands.'],
+              [0.30, 0.59, 'Momentum compounds.'],
+              [0.76, 0.91, 'Enter the work.'],
             ];
             let text = '';
             let op = 0;

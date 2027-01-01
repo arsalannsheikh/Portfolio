@@ -240,9 +240,6 @@ export function SignalHero({ palette }: SignalHeroProps) {
   const marketPillRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const gatewayMarkerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const gatewayMsgRef = useRef<HTMLDivElement>(null);
-  const gatewayTextRef = useRef<HTMLSpanElement>(null);
-  const gatewayCaretRef = useRef<HTMLSpanElement>(null);
-  const gatewayReplyRef = useRef<HTMLDivElement>(null);
   const gatewayLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const gatewayPillRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const emergeArcRef = useRef<SVGPathElement>(null);
@@ -719,35 +716,17 @@ export function SignalHero({ palette }: SignalHeroProps) {
         });
 
 
-        // Dark-frosted optical signal-lock card inside the lower half of the gateway glass.
-        if (gatewayMsgRef.current && gatewayTextRef.current) {
-          const msg = 'Saw your team just expanded into DACH. Worth a short intro?';
-          const typeP = inStage2 ? Math.max(0, Math.min(1, (p2 - 0.61) / 0.14)) : 0;
-          const chars = Math.floor(typeP * msg.length);
-          const shown = msg.slice(0, chars);
-          if (gatewayTextRef.current.textContent !== shown) {
-            gatewayTextRef.current.textContent = shown;
-          }
-          if (gatewayCaretRef.current) {
-            const showCaret = typeP > 0.01 && typeP < 0.995;
-            gatewayCaretRef.current.style.opacity = showCaret ? '1' : '0';
-          }
+        // Minimal etched-glass optical readout inside the lower gateway mirror.
+        if (gatewayMsgRef.current) {
           const vhScale =
             window.innerWidth < 640
               ? Math.min(1, window.innerHeight / 780)
               : Math.min(1, window.innerHeight / 760);
-          const cardFade = inStage2
-            ? smoothstep01(0.57, 0.62, p2) * (1 - smoothstep01(0.855, 0.895, p2))
+          const labelFade = inStage2
+            ? smoothstep01(0.72, 0.78, p2) * (1 - smoothstep01(0.855, 0.895, p2))
             : 0;
-          gatewayMsgRef.current.style.opacity = cardFade.toFixed(3);
-          gatewayMsgRef.current.style.transform = `translate(-50%, -50%) scale(${(vhScale * (0.96 + 0.04 * cardFade)).toFixed(3)})`;
-        }
-        if (gatewayReplyRef.current) {
-          const r = inStage2
-            ? smoothstep01(0.76, 0.81, p2) * (1 - smoothstep01(0.855, 0.895, p2))
-            : 0;
-          gatewayReplyRef.current.style.opacity = r.toFixed(3);
-          gatewayReplyRef.current.style.transform = `translateY(${((1 - r) * 6).toFixed(1)}px)`;
+          gatewayMsgRef.current.style.opacity = labelFade.toFixed(3);
+          gatewayMsgRef.current.style.transform = `translate(-50%, -50%) translateY(${((1 - labelFade) * 6).toFixed(1)}px) scale(${vhScale.toFixed(3)})`;
         }
 
         convertStageRef.current?.update(s3Enter, p3);
@@ -875,7 +854,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
         >
           <Suspense fallback={null}>
             <LazyObsidianRock3D
-              key="obsidian-stage4-3d-v1"
+              key="obsidian-stage4-3d-v2"
               palette={palette}
               interactionRef={interactionRef}
               onReady={handleSceneReady}
@@ -1054,43 +1033,23 @@ export function SignalHero({ palette }: SignalHeroProps) {
           ))}
         </div>
 
-        {/* Etched-in-glass signal resonance readout inside the lower half of the gateway arch */}
+        {/* Minimal etched hairline readout inside the lower gateway mirror */}
         <div
           ref={gatewayMsgRef}
           aria-hidden="true"
           style={{
             opacity: 0,
-            transform: 'translate(-50%, -50%) scale(0.96)',
+            transform: 'translate(-50%, -50%) translateY(6px) scale(1)',
             transformOrigin: 'center center',
             textShadow: '0 1px 12px rgba(255, 246, 224, 0.55)',
           }}
-          className="pointer-events-none absolute left-1/2 top-[57.5%] z-20 w-[184px] text-center sm:w-[228px]"
+          className="pointer-events-none absolute left-1/2 top-[65.5%] z-20 flex flex-col items-center gap-2 text-center"
         >
-          <div className="inline-flex items-center justify-center gap-1.5 font-mono text-[8.5px] font-medium uppercase tracking-[0.14em] text-[#5B3208]/80 sm:text-[9.5px] sm:tracking-[0.18em]">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(56,189,248,0.85)]" />
-            <span className="whitespace-nowrap">DACH EXPANSION</span>
-          </div>
-
-          <p className="mt-2 min-h-[2.8em] text-[12px] font-normal leading-[1.45] tracking-[-0.01em] text-[#2A1503] sm:text-[13.5px]">
-            <span ref={gatewayTextRef} />
-            <span
-              ref={gatewayCaretRef}
-              style={{ opacity: 0 }}
-              className="ml-0.5 inline-block h-[0.95em] w-[1.5px] translate-y-[2px] animate-pulse bg-[#3B2006]/70 transition-opacity duration-150"
-            />
-          </p>
-
-          <div
-            ref={gatewayReplyRef}
-            style={{ opacity: 0 }}
-            className="mt-3 flex flex-col items-center gap-2"
-          >
-            <span className="h-px w-10 bg-gradient-to-r from-transparent via-[#5B3208]/35 to-transparent" />
-            <span className="inline-flex items-center gap-1.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.15em] text-[#3B2006]/90 sm:text-[10.5px]">
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-600 shadow-[0_0_8px_rgba(16,185,129,0.75)]" />
-              Reply received
-            </span>
-          </div>
+          <span className="h-px w-9 bg-gradient-to-r from-transparent via-[#5B3208]/45 to-transparent" />
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-[9px] font-medium uppercase tracking-[0.22em] text-[#3B1E05]/88 sm:text-[10px]">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.85)]" />
+            <span>Signal received</span>
+          </span>
         </div>
 
         {/* Bottom-left Stage 01 Target editorial chapter title */}
