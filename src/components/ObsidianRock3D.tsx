@@ -3940,7 +3940,7 @@ export function ObsidianRock3D({
     fusedHalo.scale.set(0.26, 0.26, 1);
     fusedSparkGroup.add(fusedHalo);
 
-    // 7. NEW UNIVERSE — Stage 04: Grow (3D Kinetic Flywheel + Obsidian-to-Emerald Crystal Growth -> Closing Evolved Obsidian Bubble Door)
+    // 7. NEW UNIVERSE — Stage 04: Grow (1 -> 2 -> 4 Compounding Obsidian Cascade -> Closing Evolved Obsidian Bubble Door)
     const stage4WorldGroup = new THREE.Group();
     stage4WorldGroup.visible = false;
     scene.add(stage4WorldGroup);
@@ -3948,44 +3948,6 @@ export function ObsidianRock3D({
     const stage4Disposables: THREE.BufferGeometry[] = [];
     const stage4Mats: THREE.Material[] = [];
     const growCenterPos = new THREE.Vector3(0.0, 3.35, -82.0);
-
-    // Local grazing studio rim lights scoped strictly to stage4WorldGroup (toggled off outside Stage 04)
-    const s4KeyLight = new THREE.PointLight('#FBBF24', 1.15, 22, 1.5);
-    s4KeyLight.position.set(3.2, 5.2, -82.4);
-    stage4WorldGroup.add(s4KeyLight);
-
-    const s4JadeLight = new THREE.PointLight('#34D399', 0.85, 20, 1.5);
-    s4JadeLight.position.set(-3.6, 2.2, -82.6);
-    stage4WorldGroup.add(s4JadeLight);
-
-    const s4AmberRimLight = new THREE.PointLight('#F97316', 0.65, 18, 1.5);
-    s4AmberRimLight.position.set(0.8, 1.4, -83.2);
-    stage4WorldGroup.add(s4AmberRimLight);
-
-    // Helper to build a centered beveled metallic/obsidian flywheel ring
-    function createBeveledRingGeo(
-      innerR: number,
-      outerR: number,
-      depth: number,
-      bevelThickness: number,
-      bevelSize: number,
-    ): THREE.ExtrudeGeometry {
-      const shape = new THREE.Shape();
-      shape.absarc(0, 0, outerR, 0, Math.PI * 2, false);
-      const hole = new THREE.Path();
-      hole.absarc(0, 0, innerR, 0, Math.PI * 2, true);
-      shape.holes.push(hole);
-      const geo = new THREE.ExtrudeGeometry(shape, {
-        depth,
-        bevelEnabled: true,
-        bevelThickness,
-        bevelSize,
-        bevelSegments: 3,
-        curveSegments: 64,
-      });
-      geo.translate(0, 0, -depth * 0.5);
-      return geo;
-    }
 
     // 7a. 26 Slowly rising warm-champagne & soft-jade bokeh motes
     const s4DustCount = 26;
@@ -4022,14 +3984,14 @@ export function ObsidianRock3D({
     stage4DustPoints.renderOrder = 2;
     stage4WorldGroup.add(stage4DustPoints);
 
-    // 7b. Unbroken incoming stem continuing Stage 03's steady exiting beam (0, 3.35, -52 -> -74) into Loop 0's 6 o'clock entry
+    // 7b. Unbroken incoming stem continuing Stage 03's steady exiting beam into Win #1's glossy obsidian orb
     const s4StemCurve = new THREE.CatmullRomCurve3(
       [
         new THREE.Vector3(0.0, 3.35, -52.0),
         new THREE.Vector3(0.0, 3.35, -63.0),
         new THREE.Vector3(0.0, 3.35, -74.0),
-        new THREE.Vector3(0.10, 3.10, -78.4),
-        new THREE.Vector3(0.0, 3.35 - 0.56, -82.0),
+        new THREE.Vector3(0.0, 2.72, -78.2),
+        new THREE.Vector3(0.0, 3.35 - 1.05, -82.0 + 0.45),
       ],
       false,
       'centripetal',
@@ -4049,14 +4011,14 @@ export function ObsidianRock3D({
       }
     }
     const s4StemSegs = 180;
-    const s4StemGeo = new THREE.TubeGeometry(s4StemCurve, s4StemSegs, 0.036, 20, false);
+    const s4StemGeo = new THREE.TubeGeometry(s4StemCurve, s4StemSegs, 0.032, 18, false);
     stage4Disposables.push(s4StemGeo);
     const s4StemMat = new THREE.ShaderMaterial({
       vertexShader: TAIL_VERTEX,
       fragmentShader: TAIL_FRAGMENT,
       uniforms: {
         uTip: { value: 0 },
-        uWarmth: { value: 0.86 },
+        uWarmth: { value: 0.88 },
         uTime: { value: 0 },
         uHeroU: { value: -0.1 },
         uFade: { value: 0 },
@@ -4071,447 +4033,112 @@ export function ObsidianRock3D({
     s4StemGeo.setDrawRange(0, 0);
     stage4WorldGroup.add(s4StemMesh);
 
-    // 7c. Centered compounding flywheel + crystal growth system at (0, 3.35, -82.0)
+    // 7c. 1 -> 2 -> 4 Compounding Obsidian Cascade centered at (0, 3.35, -82.0)
     const stage4SystemGroup = new THREE.Group();
     stage4SystemGroup.position.copy(growCenterPos);
     stage4WorldGroup.add(stage4SystemGroup);
 
-    const growLoopSpecs = [
-      {
-        radius: 0.56,
-        tubeR: 0.022,
-        jadeMix: 0.04,
-        baseEnergy: 0.82,
-        tiltX: -0.22,
-        tiltY: 0.18,
-        startP: 0.08,
-        endP: 0.20,
-      },
-      {
-        radius: 0.92,
-        tubeR: 0.023,
-        jadeMix: 0.28,
-        baseEnergy: 0.98,
-        tiltX: -0.16,
-        tiltY: -0.15,
-        startP: 0.19,
-        endP: 0.29,
-      },
-      {
-        radius: 1.32,
-        tubeR: 0.024,
-        jadeMix: 0.58,
-        baseEnergy: 1.12,
-        tiltX: 0.14,
-        tiltY: 0.13,
-        startP: 0.29,
-        endP: 0.39,
-      },
-      {
-        radius: 1.76,
-        tubeR: 0.026,
-        jadeMix: 0.86,
-        baseEnergy: 1.30,
-        tiltX: -0.11,
-        tiltY: -0.10,
-        startP: 0.39,
-        endP: 0.48,
-      },
+    const s4OrbGeo = new THREE.SphereGeometry(0.28, 36, 28);
+    stage4Disposables.push(s4OrbGeo);
+
+    const s4NodeSpecs = [
+      // Tier 1: First Win
+      { pos: new THREE.Vector3(0.0, -1.05, 0.45), scale: 1.18, jadeMix: 0.06, litP: 0.09, showP: 0.02 },
+      // Tier 2: 2 Compounded Wins
+      { pos: new THREE.Vector3(-1.05, -0.05, -0.10), scale: 1.0, jadeMix: 0.42, litP: 0.24, showP: 0.14 },
+      { pos: new THREE.Vector3(1.05, 0.05, 0.15), scale: 1.0, jadeMix: 0.42, litP: 0.25, showP: 0.14 },
+      // Tier 3: 4 Compounded Wins
+      { pos: new THREE.Vector3(-1.68, 1.02, -0.55), scale: 0.88, jadeMix: 0.86, litP: 0.39, showP: 0.27 },
+      { pos: new THREE.Vector3(-0.56, 1.14, -0.20), scale: 0.9, jadeMix: 0.82, litP: 0.40, showP: 0.27 },
+      { pos: new THREE.Vector3(0.56, 1.10, -0.35), scale: 0.9, jadeMix: 0.82, litP: 0.41, showP: 0.27 },
+      { pos: new THREE.Vector3(1.68, 0.98, -0.60), scale: 0.88, jadeMix: 0.88, litP: 0.42, showP: 0.27 },
     ] as const;
 
-    const growLoopSegs = 160;
-    const growLoops = growLoopSpecs.map((spec) => {
+    const s4OrbVertex = /* glsl */ `
+      varying vec3 vNorm;
+      varying vec3 vViewDir;
+      varying vec3 vLocalPos;
+      void main() {
+        vLocalPos = position;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewDir = normalize(-mvPos.xyz);
+        vNorm = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `;
+
+    const s4OrbFragment = /* glsl */ `
+      uniform float uLit;
+      uniform float uJadeMix;
+      uniform float uOpacity;
+      uniform float uTime;
+      varying vec3 vNorm;
+      varying vec3 vViewDir;
+      varying vec3 vLocalPos;
+      void main() {
+        if (uOpacity < 0.004) discard;
+        vec3 N = normalize(vNorm);
+        vec3 V = normalize(vViewDir);
+        float ndotv = clamp(dot(N, V), 0.0, 1.0);
+
+        // Jet-black glossy liquid obsidian body matching the opening monolith
+        vec3 body = vec3(0.012, 0.014, 0.022);
+
+        // Soft studio glass specular reflections
+        vec3 L1 = normalize(vec3(-0.48, 0.65, 0.58));
+        vec3 H1 = normalize(L1 + V);
+        float specSharp = pow(max(0.0, dot(N, H1)), 88.0) * 0.52;
+        float specSoft = pow(max(0.0, dot(N, H1)), 14.0) * 0.08;
+
+        // Subtle organic subsurface mineral glow awakening when the arc strikes the orb
+        float vein = sin(vLocalPos.x * 9.0 + vLocalPos.y * 7.0 + uTime * 0.8) * 0.5 + 0.5;
+        vec3 amberCol = vec3(0.96, 0.52, 0.14);
+        vec3 jadeCol = vec3(0.18, 0.86, 0.58);
+        vec3 tint = mix(amberCol, jadeCol, uJadeMix);
+
+        float fresnel = pow(1.0 - ndotv, 3.6);
+        float rimBase = pow(1.0 - ndotv, 4.8) * 0.22;
+        float subGlow = pow(ndotv, 1.6) * (0.14 + 0.16 * vein) * uLit;
+
+        vec3 col = body;
+        col += vec3(0.92, 0.96, 1.0) * specSharp + vec3(0.75, 0.84, 0.92) * specSoft;
+        col += tint * (rimBase + fresnel * (0.78 * uLit) + subGlow);
+
+        gl_FragColor = vec4(col, uOpacity);
+      }
+    `;
+
+    const s4CascadeNodes = s4NodeSpecs.map((spec) => {
       const group = new THREE.Group();
+      group.position.copy(spec.pos);
+      group.visible = false;
       stage4SystemGroup.add(group);
-      const pts: THREE.Vector3[] = [];
-      const steps = 48;
-      for (let k = 0; k <= steps; k += 1) {
-        const ang = -Math.PI * 0.5 + (k / steps) * Math.PI * 2;
-        pts.push(
-          new THREE.Vector3(
-            Math.cos(ang) * spec.radius,
-            Math.sin(ang) * spec.radius,
-            0,
-          ),
-        );
-      }
-      const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
-      const geo = new THREE.TubeGeometry(curve, growLoopSegs, spec.tubeR, 18, false);
-      stage4Disposables.push(geo);
+
       const mat = new THREE.ShaderMaterial({
-        vertexShader: CONVERSATION_THREAD_VERTEX,
-        fragmentShader: GROW_LOOP_FRAGMENT,
+        vertexShader: s4OrbVertex,
+        fragmentShader: s4OrbFragment,
         uniforms: {
-          uTip: { value: 0 },
-          uBaseRadius: { value: spec.tubeR },
+          uLit: { value: 0 },
           uJadeMix: { value: spec.jadeMix },
-          uEnergy: { value: spec.baseEnergy },
-          uClosed: { value: 0 },
-          uFade: { value: 0 },
+          uOpacity: { value: 0 },
+          uTime: { value: 0 },
         },
         transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
+        depthWrite: true,
       });
       stage4Mats.push(mat);
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.renderOrder = 5;
-      geo.setDrawRange(0, 0);
+
+      const mesh = new THREE.Mesh(s4OrbGeo, mat);
+      mesh.renderOrder = 6;
       group.add(mesh);
-      return { spec, group, curve, geo, mat, mesh };
-    });
 
-    // 7c-2. Central Faceted Obsidian-to-Emerald Crystal Cluster (Option 3)
-    const s4CrystalGroup = new THREE.Group();
-    s4CrystalGroup.position.z = 0.22;
-    stage4SystemGroup.add(s4CrystalGroup);
-
-    const s4SeedGeo = new THREE.OctahedronGeometry(0.26, 0);
-    stage4Disposables.push(s4SeedGeo);
-    const s4SeedMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#05070B'),
-      emissive: new THREE.Color('#451A03'),
-      emissiveIntensity: 0.05,
-      metalness: 0.35,
-      roughness: 0.08,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.06,
-      flatShading: true,
-      envMapIntensity: 0.55,
-      transparent: true,
-      opacity: 0,
-    });
-    stage4Mats.push(s4SeedMat);
-    const s4SeedMesh = new THREE.Mesh(s4SeedGeo, s4SeedMat);
-    s4SeedMesh.renderOrder = 6;
-    s4CrystalGroup.add(s4SeedMesh);
-
-    const s4ShardGeo = new THREE.OctahedronGeometry(0.15, 0);
-    s4ShardGeo.scale(0.52, 1.5, 0.44);
-    stage4Disposables.push(s4ShardGeo);
-
-    const s4ShardAmberMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#140B04'),
-      emissive: new THREE.Color('#78350F'),
-      emissiveIntensity: 0.09,
-      metalness: 0.32,
-      roughness: 0.08,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.05,
-      flatShading: true,
-      envMapIntensity: 0.55,
-      transparent: true,
-      opacity: 0,
-    });
-    const s4ShardEmeraldMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#041612'),
-      emissive: new THREE.Color('#065F46'),
-      emissiveIntensity: 0.1,
-      metalness: 0.32,
-      roughness: 0.08,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.05,
-      flatShading: true,
-      envMapIntensity: 0.6,
-      transparent: true,
-      opacity: 0,
-    });
-    stage4Mats.push(s4ShardAmberMat, s4ShardEmeraldMat);
-
-    const s4CrystalShards: {
-      pivot: THREE.Group;
-      mesh: THREE.Mesh;
-      baseDist: number;
-      startP: number;
-      isEmerald: boolean;
-    }[] = [];
-    for (let tier = 0; tier < 2; tier += 1) {
-      const count = 6;
-      for (let j = 0; j < count; j += 1) {
-        const ang = (j / count) * Math.PI * 2 + tier * (Math.PI / count);
-        const isEmerald = tier === 1 || j % 2 === 1;
-        const pivot = new THREE.Group();
-        pivot.rotation.z = ang - Math.PI * 0.5;
-        pivot.rotation.x = (tier === 0 ? 0.3 : -0.28) * (j % 2 === 0 ? 1 : -1);
-        pivot.rotation.y = (tier === 0 ? 0.18 : -0.22) * (j % 2 === 0 ? -1 : 1);
-
-        const mesh = new THREE.Mesh(
-          s4ShardGeo,
-          isEmerald ? s4ShardEmeraldMat : s4ShardAmberMat,
-        );
-        const baseDist = tier === 0 ? 0.36 : 0.58;
-        mesh.position.set(0, baseDist, tier === 0 ? 0.08 : -0.06);
-        mesh.renderOrder = 6;
-        pivot.add(mesh);
-        s4CrystalGroup.add(pivot);
-
-        const idx = tier * count + j;
-        s4CrystalShards.push({
-          pivot,
-          mesh,
-          baseDist,
-          startP: 0.1 + (idx / 11) * 0.36,
-          isEmerald,
-        });
-      }
-    }
-
-    // 7c-3. 3-Tier Slim, Deeply Extruded 3D Beveled Kinetic Flywheel (Option 1)
-    const fwInnerRingGeo = createBeveledRingGeo(0.68, 0.745, 0.16, 0.02, 0.015);
-    const fwInnerSpokeGeo = new THREE.BoxGeometry(0.026, 0.38, 0.055);
-    const fwMidRingGeo = createBeveledRingGeo(1.13, 1.21, 0.22, 0.024, 0.018);
-    const fwMidLugGeo = new THREE.BoxGeometry(0.055, 0.15, 0.18);
-    const fwOuterRingGeo = createBeveledRingGeo(1.60, 1.69, 0.26, 0.026, 0.02);
-    const fwOuterFinGeo = new THREE.BoxGeometry(0.038, 0.2, 0.2);
-    stage4Disposables.push(
-      fwInnerRingGeo,
-      fwInnerSpokeGeo,
-      fwMidRingGeo,
-      fwMidLugGeo,
-      fwOuterRingGeo,
-      fwOuterFinGeo,
-    );
-
-    const fwInnerMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#9A7434'),
-      emissive: new THREE.Color('#3D2104'),
-      emissiveIntensity: 0.06,
-      metalness: 0.92,
-      roughness: 0.22,
-      envMapIntensity: 0.65,
-      transparent: true,
-      opacity: 0,
-    });
-    const fwMidMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#12161E'),
-      emissive: new THREE.Color('#451A03'),
-      emissiveIntensity: 0.06,
-      metalness: 0.92,
-      roughness: 0.18,
-      envMapIntensity: 0.6,
-      transparent: true,
-      opacity: 0,
-    });
-    const fwOuterMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#081C16'),
-      emissive: new THREE.Color('#064E3B'),
-      emissiveIntensity: 0.08,
-      metalness: 0.9,
-      roughness: 0.18,
-      envMapIntensity: 0.6,
-      transparent: true,
-      opacity: 0,
-    });
-    stage4Mats.push(fwInnerMat, fwMidMat, fwOuterMat);
-
-    const fwTier1 = new THREE.Group();
-    fwTier1.position.z = 0.16;
-    const fwTier1Ring = new THREE.Mesh(fwInnerRingGeo, fwInnerMat);
-    fwTier1Ring.renderOrder = 4;
-    fwTier1.add(fwTier1Ring);
-    for (let k = 0; k < 3; k += 1) {
-      const ang = (k / 3) * Math.PI * 2;
-      const spoke = new THREE.Mesh(fwInnerSpokeGeo, fwInnerMat);
-      spoke.position.set(Math.cos(ang) * 0.49, Math.sin(ang) * 0.49, 0);
-      spoke.rotation.z = ang - Math.PI * 0.5;
-      spoke.renderOrder = 4;
-      fwTier1.add(spoke);
-    }
-    stage4SystemGroup.add(fwTier1);
-
-    const fwTier2 = new THREE.Group();
-    const fwTier2Ring = new THREE.Mesh(fwMidRingGeo, fwMidMat);
-    fwTier2Ring.renderOrder = 4;
-    fwTier2.add(fwTier2Ring);
-    for (let k = 0; k < 4; k += 1) {
-      const ang = (k / 4) * Math.PI * 2 + Math.PI * 0.25;
-      const lug = new THREE.Mesh(fwMidLugGeo, fwMidMat);
-      lug.position.set(Math.cos(ang) * 1.17, Math.sin(ang) * 1.17, 0);
-      lug.rotation.z = ang - Math.PI * 0.5;
-      lug.renderOrder = 4;
-      fwTier2.add(lug);
-    }
-    stage4SystemGroup.add(fwTier2);
-
-    const fwTier3 = new THREE.Group();
-    fwTier3.position.z = -0.18;
-    const fwTier3Ring = new THREE.Mesh(fwOuterRingGeo, fwOuterMat);
-    fwTier3Ring.renderOrder = 4;
-    fwTier3.add(fwTier3Ring);
-    for (let k = 0; k < 6; k += 1) {
-      const ang = (k / 6) * Math.PI * 2;
-      const fin = new THREE.Mesh(fwOuterFinGeo, fwOuterMat);
-      fin.position.set(Math.cos(ang) * 1.645, Math.sin(ang) * 1.645, 0);
-      fin.rotation.z = ang - Math.PI * 0.5;
-      fin.rotation.y = 0.28;
-      fin.renderOrder = 4;
-      fwTier3.add(fin);
-    }
-    stage4SystemGroup.add(fwTier3);
-
-    const s4FlywheelTiers = [
-      {
-        group: fwTier1,
-        mat: fwInnerMat,
-        startP: 0.08,
-        endP: 0.22,
-        dir: 1,
-        speedMul: 1.35,
-        tiltX: -0.22,
-        tiltY: 0.18,
-      },
-      {
-        group: fwTier2,
-        mat: fwMidMat,
-        startP: 0.2,
-        endP: 0.34,
-        dir: -1,
-        speedMul: 0.92,
-        tiltX: -0.15,
-        tiltY: -0.16,
-      },
-      {
-        group: fwTier3,
-        mat: fwOuterMat,
-        startP: 0.34,
-        endP: 0.48,
-        dir: 1,
-        speedMul: 0.68,
-        tiltX: 0.12,
-        tiltY: 0.14,
-      },
-    ];
-
-    // 7d. 3 delicate step-out curl bridges connecting consecutive loops into one repeating path
-    const growBridgeSegs = 40;
-    const growStepBridges = [0, 1, 2].map((i) => {
-      const inner = growLoopSpecs[i];
-      const outer = growLoopSpecs[i + 1];
-      const bridgeCurve = new THREE.CatmullRomCurve3(
-        [
-          new THREE.Vector3(
-            Math.cos(-1.85) * inner.radius,
-            Math.sin(-1.85) * inner.radius,
-            0,
-          ),
-          new THREE.Vector3(0, -(inner.radius + outer.radius) * 0.5, 0.04),
-          new THREE.Vector3(
-            Math.cos(-1.25) * outer.radius,
-            Math.sin(-1.25) * outer.radius,
-            0,
-          ),
-        ],
-        false,
-        'centripetal',
-        0.5,
+      const haloColor = new THREE.Color('#FBBF24').lerp(
+        new THREE.Color('#34D399'),
+        spec.jadeMix,
       );
-      const geo = new THREE.TubeGeometry(bridgeCurve, growBridgeSegs, 0.013, 12, false);
-      stage4Disposables.push(geo);
-      const mat = new THREE.ShaderMaterial({
-        vertexShader: CONVERSATION_THREAD_VERTEX,
-        fragmentShader: GROW_LOOP_FRAGMENT,
-        uniforms: {
-          uTip: { value: 0 },
-          uBaseRadius: { value: 0.013 },
-          uJadeMix: { value: (inner.jadeMix + outer.jadeMix) * 0.5 },
-          uEnergy: { value: 0.9 },
-          uClosed: { value: 0 },
-          uFade: { value: 0 },
-        },
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      stage4Mats.push(mat);
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.renderOrder = 4;
-      geo.setDrawRange(0, 0);
-      stage4SystemGroup.add(mesh);
-      return {
-        geo,
-        mat,
-        mesh,
-        startP: inner.endP - 0.02,
-        endP: outer.startP + 0.02,
-      };
-    });
-
-    // 7e. 6 faceted 3D tangential feeder crystal sparks spiraling into the flywheel (p4: 0.40 -> 0.60)
-    const feederSpecs = [
-      { loopIdx: 1, baseAng: 0.22 * Math.PI, jadeMix: 0.35, startP: 0.40, endP: 0.50 },
-      { loopIdx: 2, baseAng: 1.16 * Math.PI, jadeMix: 0.58, startP: 0.42, endP: 0.52 },
-      { loopIdx: 1, baseAng: 1.38 * Math.PI, jadeMix: 0.42, startP: 0.44, endP: 0.54 },
-      { loopIdx: 3, baseAng: 0.08 * Math.PI, jadeMix: 0.85, startP: 0.46, endP: 0.56 },
-      { loopIdx: 2, baseAng: 0.66 * Math.PI, jadeMix: 0.64, startP: 0.48, endP: 0.58 },
-      { loopIdx: 3, baseAng: 0.92 * Math.PI, jadeMix: 0.88, startP: 0.50, endP: 0.60 },
-    ] as const;
-    const feederNodeGeo = new THREE.OctahedronGeometry(0.052, 0);
-    stage4Disposables.push(feederNodeGeo);
-    const feederSegs = 48;
-    const feederColorA = new THREE.Color('#FDE68A');
-    const feederColorB = new THREE.Color('#34D399');
-    const growFeeders = feederSpecs.map((spec) => {
-      const host = growLoops[spec.loopIdx];
-      const R = host.spec.radius;
-      const th = spec.baseAng;
-      const entryCurve = new THREE.CatmullRomCurve3(
-        [
-          new THREE.Vector3(
-            (R + 0.72) * Math.cos(th - 0.52),
-            (R + 0.72) * Math.sin(th - 0.52),
-            0.55,
-          ),
-          new THREE.Vector3(
-            (R + 0.24) * Math.cos(th - 0.20),
-            (R + 0.24) * Math.sin(th - 0.20),
-            0.18,
-          ),
-          new THREE.Vector3(R * Math.cos(th), R * Math.sin(th), 0),
-        ],
-        false,
-        'centripetal',
-        0.5,
-      );
-      const trailGeo = new THREE.TubeGeometry(entryCurve, feederSegs, 0.013, 12, false);
-      stage4Disposables.push(trailGeo);
-      const trailMat = new THREE.ShaderMaterial({
-        vertexShader: CONVERSATION_THREAD_VERTEX,
-        fragmentShader: GROW_LOOP_FRAGMENT,
-        uniforms: {
-          uTip: { value: 0 },
-          uBaseRadius: { value: 0.013 },
-          uJadeMix: { value: spec.jadeMix },
-          uEnergy: { value: 0.98 },
-          uClosed: { value: 0 },
-          uFade: { value: 0 },
-        },
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      stage4Mats.push(trailMat);
-      const trailMesh = new THREE.Mesh(trailGeo, trailMat);
-      trailMesh.renderOrder = 5;
-      trailGeo.setDrawRange(0, 0);
-      host.group.add(trailMesh);
-
-      const nodeGroup = new THREE.Group();
-      nodeGroup.renderOrder = 8;
-      nodeGroup.visible = false;
-      host.group.add(nodeGroup);
-      const tint = feederColorA.clone().lerp(feederColorB, spec.jadeMix);
-      const coreMat = new THREE.MeshBasicMaterial({
-        color: tint.clone().multiplyScalar(1.38),
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-      });
-      stage4Mats.push(coreMat);
-      nodeGroup.add(new THREE.Mesh(feederNodeGeo, coreMat));
-
       const haloMat = new THREE.SpriteMaterial({
         map: softMoteTex,
-        color: tint,
+        color: haloColor,
         transparent: true,
         opacity: 0,
         blending: THREE.AdditiveBlending,
@@ -4520,23 +4147,159 @@ export function ObsidianRock3D({
       });
       stage4Mats.push(haloMat);
       const halo = new THREE.Sprite(haloMat);
-      halo.scale.set(0.145, 0.145, 1);
-      nodeGroup.add(halo);
+      halo.scale.set(0.95, 0.95, 1);
+      halo.renderOrder = 5;
+      group.add(halo);
 
-      return {
-        spec,
-        radius: R,
-        entryCurve,
-        trailGeo,
-        trailMat,
-        trailMesh,
-        nodeGroup,
-        coreMat,
-        haloMat,
-      };
+      return { spec, group, mat, haloMat, halo };
     });
 
-    // 7f. Leading momentum spark tracing the stem and compounding loops (fades cleanly after Beat 2)
+    // 7d. 6 Branching 3D Light Arcs (1 -> 2, 2 -> 4) + 2 Sweeping Outer Return Loops (4 -> 1)
+    const s4ArcSegs = 96;
+    const s4ArcSpecs: Array<{
+      from: number;
+      to: number;
+      ctrl: THREE.Vector3;
+      tubeR: number;
+      jadeMix: number;
+      startP: number;
+      endP: number;
+      isReturn?: boolean;
+    }> = [
+      // 1 -> 2
+      {
+        from: 0,
+        to: 1,
+        ctrl: new THREE.Vector3(-0.62, -0.58, 0.42),
+        tubeR: 0.02,
+        jadeMix: 0.22,
+        startP: 0.12,
+        endP: 0.24,
+      },
+      {
+        from: 0,
+        to: 2,
+        ctrl: new THREE.Vector3(0.62, -0.52, 0.52),
+        tubeR: 0.02,
+        jadeMix: 0.22,
+        startP: 0.13,
+        endP: 0.25,
+      },
+      // 2 -> 4
+      {
+        from: 1,
+        to: 3,
+        ctrl: new THREE.Vector3(-1.52, 0.46, -0.12),
+        tubeR: 0.018,
+        jadeMix: 0.68,
+        startP: 0.27,
+        endP: 0.39,
+      },
+      {
+        from: 1,
+        to: 4,
+        ctrl: new THREE.Vector3(-0.82, 0.64, 0.06),
+        tubeR: 0.018,
+        jadeMix: 0.64,
+        startP: 0.28,
+        endP: 0.4,
+      },
+      {
+        from: 2,
+        to: 5,
+        ctrl: new THREE.Vector3(0.82, 0.66, 0.12),
+        tubeR: 0.018,
+        jadeMix: 0.64,
+        startP: 0.29,
+        endP: 0.41,
+      },
+      {
+        from: 2,
+        to: 6,
+        ctrl: new THREE.Vector3(1.52, 0.52, -0.08),
+        tubeR: 0.018,
+        jadeMix: 0.72,
+        startP: 0.3,
+        endP: 0.42,
+      },
+      // Closed-loop return momentum streams feeding back to the base
+      {
+        from: 3,
+        to: 0,
+        ctrl: new THREE.Vector3(-2.35, -0.25, 0.18),
+        tubeR: 0.014,
+        jadeMix: 0.9,
+        startP: 0.43,
+        endP: 0.57,
+        isReturn: true,
+      },
+      {
+        from: 6,
+        to: 0,
+        ctrl: new THREE.Vector3(2.35, -0.2, 0.22),
+        tubeR: 0.014,
+        jadeMix: 0.9,
+        startP: 0.44,
+        endP: 0.58,
+        isReturn: true,
+      },
+    ];
+
+    const s4CascadeArcs = s4ArcSpecs.map((spec) => {
+      const p0 = s4NodeSpecs[spec.from].pos;
+      const p1 = s4NodeSpecs[spec.to].pos;
+      const curve = new THREE.QuadraticBezierCurve3(p0, spec.ctrl, p1);
+      const geo = new THREE.TubeGeometry(curve, s4ArcSegs, spec.tubeR, 14, false);
+      geo.setDrawRange(0, 0);
+      stage4Disposables.push(geo);
+
+      const mat = new THREE.ShaderMaterial({
+        vertexShader: CONVERSATION_THREAD_VERTEX,
+        fragmentShader: GROW_LOOP_FRAGMENT,
+        uniforms: {
+          uTip: { value: 0 },
+          uBaseRadius: { value: spec.tubeR },
+          uJadeMix: { value: spec.jadeMix },
+          uEnergy: { value: spec.isReturn ? 0.78 : 1.04 },
+          uClosed: { value: 0 },
+          uFade: { value: 0 },
+        },
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      stage4Mats.push(mat);
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.renderOrder = 5;
+      mesh.visible = false;
+      stage4SystemGroup.add(mesh);
+
+      // Traveling spark head riding each arc as it draws
+      const sparkTint = new THREE.Color('#FDE68A').lerp(
+        new THREE.Color('#34D399'),
+        spec.jadeMix,
+      );
+      const sparkMat = new THREE.SpriteMaterial({
+        map: softMoteTex,
+        color: sparkTint,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        depthTest: false,
+      });
+      stage4Mats.push(sparkMat);
+      const spark = new THREE.Sprite(sparkMat);
+      spark.scale.set(0.22, 0.22, 1);
+      spark.renderOrder = 7;
+      spark.visible = false;
+      stage4SystemGroup.add(spark);
+
+      return { spec, curve, geo, mat, mesh, spark, sparkMat };
+    });
+
+    // Leading momentum spark riding Stage 03's exiting beam into Win #1
     const growSparkGroup = new THREE.Group();
     growSparkGroup.renderOrder = 9;
     growSparkGroup.visible = false;
@@ -5867,22 +5630,19 @@ export function ObsidianRock3D({
         fusedHaloMat.opacity = fusedFade * 0.62;
       }
 
-      // Stage 04 Grow (3D Kinetic Flywheel + Obsidian-to-Emerald Crystal -> Collapse to Singularity -> Evolved Obsidian Bubble Door)
+      // Stage 04 Grow (1 -> 2 -> 4 Compounding Obsidian Cascade -> Collapse to Singularity -> Evolved Obsidian Bubble Door)
       if (stage4WorldGroup.visible) {
         const s4ExitFade = 1 - smoothstep(0.945, 0.996, p4);
-        const growMix = easeInOutCubic(smoothstep(0.10, 0.56, p4));
+        const growMix = easeInOutCubic(smoothstep(0.1, 0.56, p4));
         const settleT = s.reducedMotion
           ? 1
-          : easeInOutCubic(smoothstep(0.68, 0.84, p4));
-        const momentumProg = s.reducedMotion
-          ? 1
-          : smoothstep(0.08, 0.62, p4);
+          : easeInOutCubic(smoothstep(0.66, 0.84, p4));
         const collapseT = s.reducedMotion
           ? 0
-          : easeInOutCubic(smoothstep(0.64, 0.76, p4));
+          : easeInOutCubic(smoothstep(0.62, 0.75, p4));
         const reformT = s.reducedMotion
           ? 1
-          : easeInOutCubic(smoothstep(0.75, 0.87, p4));
+          : easeInOutCubic(smoothstep(0.74, 0.87, p4));
         const doorDiveRaw = s.reducedMotion
           ? 0
           : Math.max(0, Math.min(1, (p4 - 0.87) / 0.125));
@@ -5901,12 +5661,7 @@ export function ObsidianRock3D({
         stage2SkyMat.uniforms.uSceneFade.value = s4ExitFade;
         s.stage2Altitude = 1;
 
-        // Grazing rim lights stay restrained during flywheel growth and dim as the custom-shader obsidian bubble emerges
-        s4AmberRimLight.intensity = 0.65 * (1 - 0.65 * reformT) * s4ExitFade;
-        s4KeyLight.intensity = 1.15 * (1 - 0.75 * reformT) * s4ExitFade;
-        s4JadeLight.intensity = 0.85 * (1 - 0.75 * reformT) * s4ExitFade;
-
-        stage4DustMat.opacity = 0.24 * s4ExitFade * (1 - 0.4 * reformT);
+        stage4DustMat.opacity = 0.22 * s4ExitFade * (1 - 0.4 * reformT);
         if (!s.reducedMotion) {
           const s4DustAttr = stage4DustGeo.attributes.position as THREE.BufferAttribute;
           for (let i = 0; i < s4DustCount; i += 1) {
@@ -5920,213 +5675,105 @@ export function ObsidianRock3D({
           s4DustAttr.needsUpdate = true;
         }
 
-        const baseSysScale = isMobile ? 0.62 : 1.0;
+        const baseSysScale = isMobile ? 0.58 : 0.96;
         const sysScale = baseSysScale * Math.max(0.001, 1 - collapseT * 0.985);
+        const sysVis = (1 - smoothstep(0.88, 0.995, collapseT)) * s4ExitFade;
         stage4SystemGroup.visible = collapseT < 0.992 && s4ExitFade > 0.005;
         stage4SystemGroup.scale.setScalar(sysScale);
-        stage4SystemGroup.rotation.z = collapseT * Math.PI * 1.4;
+        stage4SystemGroup.rotation.set(
+          0,
+          s.reducedMotion ? 0 : Math.sin(elapsedSec * 0.35) * 0.06 * (1 - collapseT),
+          0,
+        );
         stage4SystemGroup.updateMatrixWorld(true);
 
-        // Phase 1: incoming unbroken stem continuing Stage 03's steady beam into Loop 0
-        const stemProg = easeInOutCubic(smoothstep(0.0, 0.09, p4));
+        // Phase 1a: Incoming unbroken golden stem from Stage 03 into Win #1's glossy obsidian orb
+        const stemProg = easeInOutCubic(smoothstep(0.0, 0.1, p4));
         const s4StemTip = s4StemHoldU + (1 - s4StemHoldU) * stemProg;
-        const s4StemFade = (1 - smoothstep(0.14, 0.24, p4)) * s4ExitFade;
+        const s4StemFade = (1 - smoothstep(0.14, 0.26, p4)) * sysVis;
         const stemDraw = Math.floor(s4StemTip * s4StemSegs);
-        s4StemGeo.setDrawRange(0, stemDraw * 20 * 6);
+        s4StemGeo.setDrawRange(0, stemDraw * 18 * 6);
         s4StemMat.uniforms.uTip.value = s4StemTip;
         s4StemMat.uniforms.uTime.value = elapsedSec;
         s4StemMat.uniforms.uFade.value = s4StemFade;
         s4StemMesh.visible = s4StemTip > 0.005 && s4StemFade > 0.005;
 
-        // Phase 1: 4 widening, brightening compounding loops
-        const sysVis = (1 - smoothstep(0.90, 0.995, collapseT)) * s4ExitFade;
-        for (let i = 0; i < growLoops.length; i += 1) {
-          const loop = growLoops[i];
-          const loopTip = easeInOutCubic(
-            smoothstep(loop.spec.startP, loop.spec.endP, p4),
-          );
-          const loopDraw = Math.floor(loopTip * growLoopSegs);
-          const closed = smoothstep(0.97, 0.998, loopTip);
-          const compoundLift =
-            1 +
-            0.16 * smoothstep(loop.spec.endP, 0.64, p4) +
-            0.2 * collapseT;
-
-          loop.geo.setDrawRange(0, loopDraw * 18 * 6);
-          loop.mat.uniforms.uTip.value = loopTip;
-          loop.mat.uniforms.uClosed.value = closed;
-          loop.mat.uniforms.uEnergy.value = loop.spec.baseEnergy * compoundLift;
-          loop.mat.uniforms.uFade.value = sysVis;
-          loop.mesh.visible = loopTip > 0.004 && sysVis > 0.005;
-
-          const tiltKeep = 1 - collapseT;
-          loop.group.rotation.set(
-            loop.spec.tiltX * tiltKeep,
-            loop.spec.tiltY * tiltKeep,
-            s.reducedMotion
-              ? 0
-              : (elapsedSec * (0.06 - i * 0.009) + momentumProg * 0.55) * (1 - collapseT * 0.5),
-          );
-        }
-
-        // Phase 1: 3-tier beveled kinetic flywheel spinning with compounding momentum
-        const flywheelSpeed = 0.22 + 0.85 * momentumProg;
-        const spinActive = s.reducedMotion ? 0 : 1;
-        for (let i = 0; i < s4FlywheelTiers.length; i += 1) {
-          const tier = s4FlywheelTiers[i];
-          const tierIn = easeInOutCubic(smoothstep(tier.startP, tier.endP, p4));
-          const tierOp = tierIn * sysVis;
-          tier.group.visible = tierOp > 0.005;
-          if (!tier.group.visible) continue;
-          tier.group.scale.setScalar(0.84 + 0.16 * tierIn);
-          const tiltKeep = 1 - collapseT;
-          tier.group.rotation.set(
-            tier.tiltX * tiltKeep,
-            tier.tiltY * tiltKeep,
-            (elapsedSec * flywheelSpeed * tier.speedMul * spinActive +
-              momentumProg * 2.2 * tier.speedMul) *
-              tier.dir,
-          );
-          tier.mat.opacity = tierOp * (i === 0 ? 0.94 : i === 1 ? 0.9 : 0.88);
-          tier.mat.emissiveIntensity =
-            (i === 0 ? 0.05 : i === 1 ? 0.05 : 0.07) +
-            0.09 * momentumProg +
-            0.16 * collapseT;
-        }
-
-        // Phase 1: Central obsidian seed + 12 nucleating obsidian-emerald/amber crystal shards
-        const seedIn = easeInOutCubic(smoothstep(0.06, 0.18, p4));
-        const seedOp = seedIn * sysVis;
-        s4SeedMesh.visible = seedOp > 0.005;
-        s4SeedMesh.scale.setScalar(0.18 + 0.82 * seedIn + 0.08 * momentumProg);
-        s4SeedMat.opacity = seedOp * 0.96;
-        s4SeedMat.emissiveIntensity = 0.05 + 0.12 * momentumProg + 0.25 * collapseT;
-        if (!s.reducedMotion) {
-          s4CrystalGroup.rotation.set(
-            Math.sin(elapsedSec * 0.45) * 0.18 * (1 - collapseT),
-            elapsedSec * 0.38 + momentumProg * 1.1,
-            elapsedSec * 0.12,
-          );
-        }
-
-        let maxAmberShard = 0;
-        let maxEmeraldShard = 0;
-        for (let i = 0; i < s4CrystalShards.length; i += 1) {
-          const sh = s4CrystalShards[i];
-          const growT = easeInOutCubic(
-            smoothstep(sh.startP, sh.startP + 0.12, p4),
-          );
-          sh.mesh.visible = growT > 0.006 && sysVis > 0.005;
-          if (!sh.mesh.visible) continue;
-          sh.mesh.scale.setScalar(0.001 + 0.999 * growT);
-          sh.mesh.position.y = sh.baseDist * (0.55 + 0.45 * growT);
-          if (sh.isEmerald) {
-            if (growT > maxEmeraldShard) maxEmeraldShard = growT;
-          } else if (growT > maxAmberShard) {
-            maxAmberShard = growT;
-          }
-        }
-        s4ShardAmberMat.opacity = maxAmberShard * sysVis * 0.96;
-        s4ShardEmeraldMat.opacity = maxEmeraldShard * sysVis * 0.96;
-        s4ShardAmberMat.emissiveIntensity = 0.08 + 0.11 * momentumProg;
-        s4ShardEmeraldMat.emissiveIntensity = 0.09 + 0.13 * momentumProg;
-
-        // 3 delicate step-out curl bridges connecting each pass into the next
-        for (let i = 0; i < growStepBridges.length; i += 1) {
-          const br = growStepBridges[i];
-          const brTip = easeInOutCubic(smoothstep(br.startP, br.endP, p4));
-          const brDraw = Math.floor(brTip * growBridgeSegs);
-          const brAlpha =
-            (1 - 0.78 * smoothstep(br.endP, br.endP + 0.14, p4)) * sysVis;
-          br.geo.setDrawRange(0, brDraw * 12 * 6);
-          br.mat.uniforms.uTip.value = brTip;
-          br.mat.uniforms.uFade.value = brAlpha;
-          br.mesh.visible = brTip > 0.005 && brAlpha > 0.005;
-        }
-
-        // 6 faceted 3D tangential feeder crystal sparks spiraling into the flywheel
-        for (let k = 0; k < growFeeders.length; k += 1) {
-          const f = growFeeders[k];
-          const joinT = easeInOutCubic(
-            smoothstep(f.spec.startP, f.spec.endP, p4),
-          );
-          if (joinT <= 0.004 || sysVis <= 0.005) {
-            f.trailMesh.visible = false;
-            f.nodeGroup.visible = false;
-            continue;
-          }
-
-          const trailOp = Math.sin(joinT * Math.PI) * 0.82 * sysVis;
-          const trailDraw = Math.floor(joinT * feederSegs);
-          f.trailGeo.setDrawRange(0, trailDraw * 12 * 6);
-          f.trailMat.uniforms.uTip.value = joinT;
-          f.trailMat.uniforms.uFade.value = trailOp;
-          f.trailMesh.visible = joinT < 0.996 && trailOp > 0.005;
-
-          if (joinT < 0.999) {
-            f.entryCurve.getPointAt(joinT, s4SparkVec);
-            f.nodeGroup.position.copy(s4SparkVec);
-          } else {
-            const postDockCarry =
-              smoothstep(f.spec.endP, 0.72, p4) * 0.75;
-            const ang = f.spec.baseAng + postDockCarry;
-            f.nodeGroup.position.set(
-              Math.cos(ang) * f.radius,
-              Math.sin(ang) * f.radius,
-              0,
-            );
-          }
-          if (!s.reducedMotion) {
-            f.nodeGroup.rotation.set(elapsedSec * 1.4 + k, elapsedSec * 1.8, 0);
-          }
-
-          const nodeAlpha = smoothstep(0.0, 0.25, joinT) * sysVis;
-          f.nodeGroup.visible = nodeAlpha > 0.005;
-          f.coreMat.opacity = nodeAlpha * (0.88 + 0.12 * momentumProg);
-          f.haloMat.opacity = nodeAlpha * (0.6 + 0.16 * momentumProg);
-        }
-
-        // Leading momentum spark riding seamlessly from Stage 03's exit through Loop 0 -> Loop 3
-        const sparkFade = (1 - smoothstep(0.48, 0.54, p4)) * sysVis;
-        growSparkGroup.visible = sparkFade > 0.005;
+        // Leading spark riding the incoming stem into Win #1
+        const stemSparkFade = (1 - smoothstep(0.095, 0.13, p4)) * sysVis;
+        growSparkGroup.visible = stemSparkFade > 0.005;
         if (growSparkGroup.visible) {
-          stage4SystemGroup.updateMatrixWorld(true);
-          let jadeAmt = 0;
-          if (p4 < 0.085) {
-            s4StemCurve.getPointAt(s4StemTip, s4SparkVec);
-            jadeAmt = 0;
-          } else {
-            let chosen = growLoops[growLoops.length - 1];
-            for (let i = 0; i < growLoops.length; i += 1) {
-              const cand = growLoops[i];
-              if (p4 <= cand.spec.endP || i === growLoops.length - 1) {
-                chosen = cand;
-                break;
-              }
-            }
-            const lt = easeInOutCubic(
-              smoothstep(chosen.spec.startP, chosen.spec.endP, p4),
-            );
-            chosen.curve.getPointAt(lt, s4SparkVec);
-            chosen.group.localToWorld(s4SparkVec);
-            jadeAmt = chosen.spec.jadeMix;
-          }
+          s4StemCurve.getPointAt(s4StemTip, s4SparkVec);
           growSparkGroup.position.copy(s4SparkVec);
-          growSparkCoreMat.color.setRGB(
-            1.45 - 0.83 * jadeAmt,
-            1.05 + 0.31 * jadeAmt,
-            0.56 + 0.42 * jadeAmt,
+          growSparkCoreMat.opacity = stemSparkFade;
+          growSparkHaloMat.opacity = stemSparkFade * 0.68;
+        }
+
+        // Phase 1b: 7 Glossy Liquid-Obsidian Orbs (1 -> 2 -> 4) awakening as each light arc arrives
+        for (let i = 0; i < s4CascadeNodes.length; i += 1) {
+          const node = s4CascadeNodes[i];
+          const appearT = easeInOutCubic(
+            smoothstep(node.spec.showP, node.spec.showP + 0.1, p4),
           );
-          growSparkHaloMat.color
-            .copy(feederColorA)
-            .lerp(feederColorB, jadeAmt);
-          growSparkCoreMat.opacity = sparkFade;
-          growSparkHaloMat.opacity = sparkFade * 0.64;
+          const litT = easeInOutCubic(
+            smoothstep(node.spec.litP - 0.02, node.spec.litP + 0.07, p4),
+          );
+          const nodeOp = appearT * sysVis;
+          node.group.visible = nodeOp > 0.005;
+          if (!node.group.visible) continue;
+
+          const floatY = s.reducedMotion
+            ? 0
+            : Math.sin(elapsedSec * 1.15 + i * 1.1) * 0.035 * (1 - collapseT);
+          // Pull each orb smoothly toward center as collapseT increases
+          node.group.position.set(
+            node.spec.pos.x * (1 - collapseT * 0.72),
+            (node.spec.pos.y + floatY) * (1 - collapseT * 0.72),
+            node.spec.pos.z * (1 - collapseT * 0.72),
+          );
+          const pulse = 1 + Math.sin(litT * Math.PI) * 0.14;
+          node.group.scale.setScalar(
+            node.spec.scale * (0.45 + 0.55 * appearT) * pulse,
+          );
+          node.mat.uniforms.uLit.value = litT;
+          node.mat.uniforms.uOpacity.value = nodeOp;
+          node.mat.uniforms.uTime.value = elapsedSec;
+          node.haloMat.opacity = litT * nodeOp * 0.36;
+          node.halo.scale.setScalar(0.88 + litT * 0.32);
+        }
+
+        // Phase 1c: 6 Branching 3D Light Arcs (1 -> 2 -> 4) + 2 Sweeping Outer Return Loops
+        for (let i = 0; i < s4CascadeArcs.length; i += 1) {
+          const arc = s4CascadeArcs[i];
+          const arcTip = easeInOutCubic(
+            smoothstep(arc.spec.startP, arc.spec.endP, p4),
+          );
+          const drawSegs = Math.floor(arcTip * s4ArcSegs);
+          const closed = smoothstep(0.95, 0.998, arcTip);
+          const arcFade = sysVis * (arc.spec.isReturn ? 0.85 : 1.0);
+
+          arc.geo.setDrawRange(0, drawSegs * 14 * 6);
+          arc.mat.uniforms.uTip.value = arcTip;
+          arc.mat.uniforms.uClosed.value = closed;
+          arc.mat.uniforms.uEnergy.value =
+            (arc.spec.isReturn ? 0.78 : 1.04) * (1 + 0.18 * collapseT);
+          arc.mat.uniforms.uFade.value = arcFade;
+          arc.mesh.visible = arcTip > 0.004 && arcFade > 0.005;
+
+          const sparkVis =
+            smoothstep(0.01, 0.08, arcTip) *
+            (1 - smoothstep(0.88, 0.995, arcTip)) *
+            arcFade;
+          arc.spark.visible = sparkVis > 0.006;
+          if (arc.spark.visible) {
+            arc.curve.getPointAt(Math.min(0.995, arcTip), s4SparkVec);
+            arc.spark.position.copy(s4SparkVec);
+            arc.sparkMat.opacity = sparkVis * 0.82;
+          }
         }
 
         // Phase 2: Compressed singularity point igniting at (0, 3.35, -82) right before the obsidian bubble blooms
-        const singIn = easeInOutCubic(smoothstep(0.68, 0.76, p4));
-        const singOut = 1 - smoothstep(0.76, 0.82, p4);
+        const singIn = easeInOutCubic(smoothstep(0.67, 0.75, p4));
+        const singOut = 1 - smoothstep(0.75, 0.82, p4);
         const markAppear = singIn * singOut * s4ExitFade;
         steadyMarkGroup.visible = markAppear > 0.005;
         steadyMarkGroup.scale.setScalar(0.7 + 0.45 * singIn);

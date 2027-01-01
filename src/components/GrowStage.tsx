@@ -108,8 +108,8 @@ export const GrowStage = forwardRef<GrowStageHandle, GrowStageProps>(
           // Minimal boxless cinematic caption sequence matching Stage 03
           if (cardRef.current && statusRef.current) {
             const beats: [number, number, string][] = [
-              [0.12, 0.36, 'One win starts the flywheel.'],
-              [0.38, 0.62, 'Momentum compounds.'],
+              [0.08, 0.30, 'One win sparks the next.'],
+              [0.34, 0.60, 'Growth compounds.'],
               [0.76, 0.91, 'Step inside the work.'],
             ];
             let text = '';
