@@ -115,12 +115,6 @@ export function Layout({ children }: LayoutProps) {
             aria-label="Arsal — Arsalan Sheikh home"
             className="pointer-events-auto group relative flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1"
           >
-            <img
-              src="/logo-ripples.svg"
-              alt=""
-              aria-hidden="true"
-              className="h-8 w-8 rounded-full sm:h-10 sm:w-10"
-            />
             <svg
               viewBox="0 0 132 40"
               className="h-7 w-auto sm:h-9"
@@ -324,9 +318,17 @@ export function Layout({ children }: LayoutProps) {
 
       <footer className="border-t border-hairline bg-canvas/85 backdrop-blur-sm">
         <div className="mx-auto flex max-w-[1160px] flex-col gap-3 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-          <p className="text-xs text-ink-muted">
-            {SITE_META.owner} — {SITE_META.role}
-          </p>
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/logo-ripples.svg"
+              alt=""
+              aria-hidden="true"
+              className="h-8 w-8 rounded-full"
+            />
+            <p className="text-xs text-ink-muted">
+              {SITE_META.owner} — {SITE_META.role}
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-5 text-xs text-ink-muted">
             <Link to={`/${paletteQuery}#about`} className="hover:text-ink">
               About
