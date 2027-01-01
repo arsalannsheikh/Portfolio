@@ -1666,6 +1666,7 @@ const TAIL_FRAGMENT = /* glsl */ `
 
 const DEFLECT_TAIL_VERTEX = /* glsl */ `
   uniform float uTip;
+  uniform float uTime;
   varying vec2 vUv;
   varying vec3 vViewNormal;
   varying vec3 vViewDir;
@@ -1673,11 +1674,19 @@ const DEFLECT_TAIL_VERTEX = /* glsl */ `
   void main() {
     vUv = uv;
     float distBehindTip = max(0.0, uTip - uv.x);
-    float headTaper = smoothstep(0.0, 0.015, distBehindTip);
-    float wakeTaper = mix(0.32, 1.0, exp(-distBehindTip * 2.6));
-    float radiusScale = mix(0.28, 1.0, headTaper) * wakeTaper;
+    float headTaper = smoothstep(0.0, 0.016, distBehindTip);
+    float wakeTaper = mix(0.28, 1.0, exp(-distBehindTip * 2.2));
+    float radiusScale = mix(0.32, 1.0, headTaper) * wakeTaper;
 
-    vec3 displaced = position + normal * (0.0280 * (radiusScale - 1.0));
+    // Subtle erratic static jitter after deflection knee (uv.x > 0.48)
+    float jitterMask = smoothstep(0.42, 0.78, uv.x);
+    vec3 jitter = vec3(
+      sin(uv.x * 52.0 - uTime * 9.0),
+      cos(uv.x * 43.0 + uTime * 7.5),
+      sin(uv.x * 37.0 - uTime * 8.0)
+    ) * 0.032 * jitterMask;
+
+    vec3 displaced = position + jitter + normal * (0.0420 * (radiusScale - 1.0));
     vec4 mvPos = modelViewMatrix * vec4(displaced, 1.0);
     vViewDir = -mvPos.xyz;
     vViewNormal = normalize(normalMatrix * normal);
@@ -1697,26 +1706,26 @@ const DEFLECT_TAIL_FRAGMENT = /* glsl */ `
     float drawn = step(vUv.x, uTip);
     float distBehind = max(0.0, uTip - vUv.x);
     float headSoft = smoothstep(0.0, 0.008, distBehind);
-    float originFade = smoothstep(0.0, 0.06, vUv.x);
-    float wakeDecay = mix(0.28, 1.0, exp(-distBehind * 2.2));
-    float breakup =
-      (1.0 - smoothstep(0.72, 1.0, vUv.x)) *
-      (0.78 + 0.22 * sin(vUv.x * 46.0 - uTime * 3.8));
+    float originFade = smoothstep(0.0, 0.05, vUv.x);
+    float wakeDecay = mix(0.32, 1.0, exp(-distBehind * 1.9));
+    // Break up into static interference dashes after getting deflected
+    float staticDash = mix(1.0, 0.55 + 0.45 * sin(vUv.x * 68.0 - uTime * 6.5), smoothstep(0.45, 0.75, vUv.x));
+    float breakup = (1.0 - smoothstep(0.76, 1.0, vUv.x)) * staticDash;
 
     float radial = clamp(abs(dot(normalize(vViewNormal), normalize(vViewDir))), 0.0, 1.0);
     float safeRadial = max(radial, 0.0001);
-    float sheath = pow(safeRadial, 1.2);
-    float body = pow(safeRadial, 2.4);
-    float core = pow(safeRadial, 6.0);
+    float sheath = pow(safeRadial, 1.1);
+    float body = pow(safeRadial, 2.1);
+    float core = pow(safeRadial, 5.2);
 
     float mask = drawn * headSoft * originFade * wakeDecay * breakup * sheath * uFade;
-    // Muted crimson-red noise trails contrasting immediately against the electric blue hero signal
-    vec3 colSheath = vec3(0.32, 0.035, 0.055);
-    vec3 colBody = vec3(0.68, 0.11, 0.14);
-    vec3 colCore = vec3(0.92, 0.24, 0.22);
-    vec3 col = colSheath * 0.95 + colBody * body * 0.88 + colCore * core * 0.85;
+    // Bold crimson-coral noise streams contrasting sharply against the coherent cyan hero signal
+    vec3 colSheath = vec3(0.55, 0.05, 0.09);
+    vec3 colBody = vec3(0.95, 0.16, 0.20);
+    vec3 colCore = vec3(1.25, 0.42, 0.36);
+    vec3 col = colSheath * 0.95 + colBody * body * 1.05 + colCore * core * 0.95;
 
-    gl_FragColor = vec4(col * mask, mask * 0.9);
+    gl_FragColor = vec4(col * mask, min(1.0, mask * 0.95));
   }
 `;
 
@@ -2787,8 +2796,149 @@ export function ObsidianRock3D({
     stage2Halo.scale.set(0.11, 0.11, 1);
     stage2SparkGroup.add(stage2Halo);
 
-    // 5g. Act 1: 6 Forward-Flying Deflected 3D Competitor Trails (4 shown on mobile)
-    const DEFLECT_RADIUS = 0.028;
+    // Hero focused 3D Fresnel bow-wave cone + harmonic pulse ring showing why this signal cuts through the static
+    const stage2BowGroup = new THREE.Group();
+    stage2SparkGroup.add(stage2BowGroup);
+
+    const stage2BowConeGeo = new THREE.ConeGeometry(0.24, 0.72, 28, 1, true);
+    stage2BowConeGeo.rotateX(Math.PI * 0.5);
+    stage2BowConeGeo.translate(0, 0, -0.32);
+    stage2Disposables.push(stage2BowConeGeo);
+    const stage2BowConeMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uWarmth: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vViewDir = normalize(-mvPos.xyz);
+          vNormalView = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform float uWarmth;
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          if (uOpacity < 0.004) discard;
+          float ndv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+          float rim = pow(1.0 - clamp(ndv, 0.0, 1.0), 1.65);
+          // Fade smoothly from nose tip (vUv.y = 1) back to open skirt (vUv.y = 0)
+          float axial = smoothstep(0.0, 0.55, vUv.y) * (1.0 - smoothstep(0.92, 1.0, vUv.y));
+          float pulse = 0.78 + 0.22 * sin(vUv.y * 22.0 + uTime * 8.0);
+          vec3 col = mix(vec3(0.32, 0.86, 1.0), vec3(1.0, 0.72, 0.34), uWarmth * 0.75);
+          float alpha = (0.14 + rim * 0.86) * axial * pulse * uOpacity;
+          gl_FragColor = vec4(col * alpha * 1.15, alpha);
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    stage2Mats.push(stage2BowConeMat);
+    const stage2BowConeMesh = new THREE.Mesh(stage2BowConeGeo, stage2BowConeMat);
+    stage2BowConeMesh.renderOrder = 8;
+    stage2BowGroup.add(stage2BowConeMesh);
+
+    const stage2BowRingGeo = new THREE.TorusGeometry(0.18, 0.008, 10, 48);
+    stage2Disposables.push(stage2BowRingGeo);
+    const stage2BowRingMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#7DD3FC'),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    stage2Mats.push(stage2BowRingMat);
+    const stage2BowRingMesh = new THREE.Mesh(stage2BowRingGeo, stage2BowRingMat);
+    stage2BowRingMesh.position.z = -0.18;
+    stage2BowRingMesh.renderOrder = 8;
+    stage2BowGroup.add(stage2BowRingMesh);
+
+    // 5f-2. 3D Storm-Static Interference Canopy: heavy electromagnetic noise layer that drowns generic outreach
+    // and physically parts open with a glowing breach ring as the focused hero signal punches through!
+    const stage2StaticCanopyGeo = new THREE.PlaneGeometry(24, 18, 1, 1);
+    stage2StaticCanopyGeo.rotateX(-Math.PI * 0.34);
+    stage2Disposables.push(stage2StaticCanopyGeo);
+    const stage2StaticCanopyMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uSignalPos: { value: new THREE.Vector3() },
+        uFade: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform vec3 uSignalPos;
+        uniform float uFade;
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+
+        void main() {
+          if (uFade < 0.004) discard;
+          vec2 c = (vUv - 0.5) * 2.0;
+          float edgeMask = 1.0 - smoothstep(0.42, 0.98, length(c));
+
+          // 3D distance from hero signal to carve a crisp breach tunnel through the static
+          float sigDist = length(vWorldPos - uSignalPos);
+          float breachHole = smoothstep(0.65, 1.85, sigDist);
+          float breachRim = exp(-pow((sigDist - 1.18) / 0.14, 2.0));
+
+          // Smooth multi-frequency organic storm-static interference waves (zero blocky grid tiles)
+          float waveA = sin(vWorldPos.x * 2.4 + vWorldPos.z * 1.5 + uTime * 2.2) * 0.5 + 0.5;
+          float waveB = cos(vWorldPos.z * 3.4 - vWorldPos.x * 2.1 - uTime * 2.8) * 0.5 + 0.5;
+          float ripple = sin(vWorldPos.x * 5.8 - vWorldPos.z * 4.2 + waveA * 3.0 + uTime * 3.6) * 0.5 + 0.5;
+          float scanLine = pow(abs(sin(vWorldPos.z * 4.6 + waveA * 2.4 - uTime * 1.5)), 7.0);
+          float fineFilament = pow(waveB * ripple, 3.2);
+
+          float staticEnergy = (scanLine * 0.52 + fineFilament * 0.44 + waveA * waveB * 0.14) * edgeMask * breachHole;
+          vec3 noiseCol = mix(vec3(0.42, 0.07, 0.12), vec3(0.84, 0.20, 0.22), waveB * 0.55 + fineFilament * 0.45);
+          vec3 breachCol = mix(vec3(0.24, 0.80, 0.98), vec3(0.98, 0.62, 0.22), 0.30) * breachRim * edgeMask;
+
+          vec3 finalCol = noiseCol * staticEnergy * 0.72 + breachCol * 0.44;
+          float alpha = clamp(staticEnergy * 0.34 + breachRim * edgeMask * 0.32, 0.0, 0.68) * uFade;
+          if (alpha < 0.004) discard;
+          gl_FragColor = vec4(finalCol, alpha);
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    stage2Mats.push(stage2StaticCanopyMat);
+    const stage2StaticCanopyMesh = new THREE.Mesh(
+      stage2StaticCanopyGeo,
+      stage2StaticCanopyMat,
+    );
+    stage2StaticCanopyMesh.position.set(0.0, -1.25, -13.6);
+    stage2StaticCanopyMesh.renderOrder = 3;
+    stage2StaticCanopyMesh.visible = false;
+    stage2WorldGroup.add(stage2StaticCanopyMesh);
+
+    // 5g. Act 1: 18 Forward-Flying Crimson Generic Outreach Streams (10 shown on mobile)
+    // that launch upward alongside the hero signal, slam into the storm-static ceiling, flare crimson on impact, and scatter downward!
+    const DEFLECT_RADIUS = 0.042;
     const DEFLECT_SEGS = 96;
     const DEFLECT_RADIAL = 12;
     const stage2DeflectedGroup = new THREE.Group();
@@ -2799,68 +2949,51 @@ export function ObsidianRock3D({
       startP: number;
       endP: number;
       pts: [number, number, number][];
-    }> = [
-      {
-        startP: 0.0,
-        endP: 0.2,
+    }> = [];
+    const s2NoiseCount = 18;
+    const s2SampleBase = new THREE.Vector3();
+    for (let i = 0; i < s2NoiseCount; i += 1) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const lane = Math.floor(i / 2); // 0..8 depth progression
+      const laneFrac = lane / 8;
+      // Sample hero curve point in Act 1 corridor (u in [0.08, 0.44]) so noise surrounds the hero's flight path
+      const heroU = 0.07 + laneFrac * 0.35;
+      stage2Curve.getPointAt(heroU, s2SampleBase);
+
+      const spreadX = side * (0.62 + ((i * 37) % 10) * 0.14);
+      const startY = s2SampleBase.y - 1.35 - (i % 3) * 0.28;
+      const startZ = s2SampleBase.z + 1.85 - (i % 2) * 0.4;
+
+      // Impact knee: climbs up toward the static barrier near the hero, then gets rejected outward & downward!
+      const kneeX = s2SampleBase.x + spreadX * 1.15;
+      const kneeY = s2SampleBase.y + 0.18 + ((i * 19) % 5) * 0.14;
+      const kneeZ = s2SampleBase.z - 2.4;
+
+      const midX = kneeX + side * (1.25 + (i % 3) * 0.38);
+      const midY = kneeY - 0.52 - (i % 2) * 0.22;
+      const midZ = kneeZ - 2.2;
+
+      const endX = midX + side * (1.45 + (i % 4) * 0.26);
+      const endY = midY - 1.25 - (i % 3) * 0.25;
+      const endZ = midZ - 1.9;
+
+      const startP = 0.0 + laneFrac * 0.21 + (i % 2) * 0.012;
+      const endP = Math.min(0.45, startP + 0.22);
+
+      deflectedSpecs.push({
+        startP,
+        endP,
         pts: [
-          [-0.55, -3.65, -3.8],
-          [-0.78, -3.05, -7.2],
-          [-1.85, -3.42, -10.4],
-          [-2.72, -4.15, -12.6],
+          [s2SampleBase.x + spreadX * 0.45, startY, startZ],
+          [kneeX, kneeY, kneeZ],
+          [midX, midY, midZ],
+          [endX, endY, endZ],
         ],
-      },
-      {
-        startP: 0.015,
-        endP: 0.23,
-        pts: [
-          [0.62, -3.55, -4.4],
-          [1.02, -2.72, -8.2],
-          [2.1, -3.05, -11.5],
-          [2.98, -3.85, -13.8],
-        ],
-      },
-      {
-        startP: 0.05,
-        endP: 0.28,
-        pts: [
-          [-0.38, -2.85, -7.6],
-          [-0.74, -1.72, -11.4],
-          [-1.78, -1.96, -14.6],
-          [-2.62, -2.78, -16.8],
-        ],
-      },
-      {
-        startP: 0.08,
-        endP: 0.32,
-        pts: [
-          [0.5, -2.4, -9.2],
-          [0.86, -1.32, -13.2],
-          [1.88, -1.64, -16.4],
-          [2.74, -2.48, -18.5],
-        ],
-      },
-      {
-        startP: 0.025,
-        endP: 0.26,
-        pts: [
-          [-1.12, -3.25, -5.8],
-          [-1.62, -2.35, -9.8],
-          [-2.9, -2.68, -13.2],
-          [-4.05, -3.52, -15.4],
-        ],
-      },
-      {
-        startP: 0.11,
-        endP: 0.35,
-        pts: [
-          [1.02, -1.95, -11.0],
-          [1.42, -0.92, -15.0],
-          [2.7, -1.2, -18.2],
-          [3.8, -2.05, -20.4],
-        ],
-      },
-    ];
+      });
+    }
+
+    const s2ImpactRingGeo = new THREE.RingGeometry(0.088, 0.104, 32);
+    stage2Disposables.push(s2ImpactRingGeo);
 
     const stage2DeflectedTrails = deflectedSpecs.map((spec) => {
       const curve = new THREE.CatmullRomCurve3(
@@ -2900,7 +3033,7 @@ export function ObsidianRock3D({
 
       const headMat = new THREE.SpriteMaterial({
         map: softMoteTex,
-        color: new THREE.Color('#F87171'),
+        color: new THREE.Color('#FB7185'),
         transparent: true,
         opacity: 0,
         blending: THREE.AdditiveBlending,
@@ -2909,10 +3042,27 @@ export function ObsidianRock3D({
       });
       stage2Mats.push(headMat);
       const head = new THREE.Sprite(headMat);
-      head.scale.set(0.085, 0.085, 1);
+      head.scale.set(0.145, 0.145, 1);
       head.renderOrder = 5;
       head.visible = false;
       stage2DeflectedGroup.add(head);
+
+      // Expanding crimson impact rejection ring at the deflection knee point (pts[1])
+      const impactMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color('#F43F5E'),
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      stage2Mats.push(impactMat);
+      const impactRing = new THREE.Mesh(s2ImpactRingGeo, impactMat);
+      impactRing.position.set(spec.pts[1][0], spec.pts[1][1], spec.pts[1][2]);
+      impactRing.rotation.x = -Math.PI * 0.34;
+      impactRing.renderOrder = 5;
+      impactRing.visible = false;
+      stage2DeflectedGroup.add(impactRing);
 
       return {
         startP: spec.startP,
@@ -2923,9 +3073,12 @@ export function ObsidianRock3D({
         mesh,
         head,
         headMat,
+        impactRing,
+        impactMat,
       };
     });
     const s2DeflectTmp = new THREE.Vector3();
+    const s2BowLookTmp = new THREE.Vector3();
 
     // 5h. Act 3: Inside Glass Gateway — Us (cool cyan) arrives, harmonic bridge arcs across, dormant Buyer wakes (warm gold)
     const gatewayDuetGroup = new THREE.Group();
@@ -5387,7 +5540,40 @@ export function ObsidianRock3D({
           1.55 - altitude * 1.2,
         );
         stage2CoreMat.opacity = s2DotAlpha;
-        stage2HaloMat.opacity = s2DotAlpha * 0.52;
+        stage2HaloMat.opacity = s2DotAlpha * 0.58;
+
+        // Focused 3D Fresnel bow-wave cone & harmonic pulse ring oriented along flight tangent during storm climb
+        const bowAlpha =
+          s.reducedMotion
+            ? 0
+            : s2DotAlpha * (1 - smoothstep(0.42, 0.58, p2));
+        stage2BowGroup.visible = bowAlpha > 0.005;
+        if (stage2BowGroup.visible) {
+          stage2Curve.getPointAt(Math.min(0.995, stage2RunT + 0.012), s2BowLookTmp);
+          stage2BowGroup.lookAt(s2BowLookTmp);
+          stage2BowConeMat.uniforms.uTime.value = elapsedSec;
+          stage2BowConeMat.uniforms.uOpacity.value = bowAlpha * 0.88;
+          stage2BowConeMat.uniforms.uWarmth.value = altitude;
+          const ringPulse = (elapsedSec * 1.6) % 1;
+          stage2BowRingMesh.position.z = -0.1 - ringPulse * 0.48;
+          stage2BowRingMesh.scale.setScalar(0.68 + ringPulse * 0.95);
+          stage2BowRingMat.opacity =
+            bowAlpha * (1 - ringPulse) * 0.72;
+        }
+
+        // 3D Storm-Static Interference Canopy that drowns noise and parts open around the hero signal
+        const staticCanopyFade =
+          s.reducedMotion
+            ? 0
+            : s2EnterFade * (1 - smoothstep(0.28, 0.37, p2)) * cloudExit;
+        stage2StaticCanopyMesh.visible = staticCanopyFade > 0.005;
+        if (stage2StaticCanopyMesh.visible) {
+          stage2StaticCanopyMat.uniforms.uTime.value = elapsedSec;
+          (stage2StaticCanopyMat.uniforms.uSignalPos.value as THREE.Vector3).copy(
+            stage2SparkVec,
+          );
+          stage2StaticCanopyMat.uniforms.uFade.value = staticCanopyFade;
+        }
 
         const s2Draw = Math.floor(stage2RunT * stage2Segs);
         stage2RibbonGeo.setDrawRange(0, s2Draw * 24 * 6);
@@ -5398,22 +5584,23 @@ export function ObsidianRock3D({
         stage2RibbonMesh.visible =
           stage2RunT > 0.004 && s2EnterFade * cloudExit > 0.02;
 
-        // Act 1: 6 Forward-Flying Deflected 3D Competitor Trails (4 on mobile)
-        const activeDeflectedCount = isMobile ? 4 : stage2DeflectedTrails.length;
-        stage2DeflectedGroup.visible = !s.reducedMotion && p2 < 0.46;
+        // Act 1: 18 Forward-Flying Crimson Generic Outreach Streams (10 on mobile) slamming into storm static & scattering
+        const activeDeflectedCount = isMobile ? 10 : stage2DeflectedTrails.length;
+        stage2DeflectedGroup.visible = !s.reducedMotion && p2 < 0.44;
         if (stage2DeflectedGroup.visible) {
           for (let i = 0; i < stage2DeflectedTrails.length; i += 1) {
             const dtItem = stage2DeflectedTrails[i];
             if (i >= activeDeflectedCount) {
               dtItem.mesh.visible = false;
               dtItem.head.visible = false;
+              dtItem.impactRing.visible = false;
               continue;
             }
             const tip = smoothstep(dtItem.startP, dtItem.endP, p2);
             const trailFade =
               s2EnterFade *
-              (1 - smoothstep(dtItem.endP - 0.02, dtItem.endP + 0.07, p2)) *
-              (1 - smoothstep(0.34, 0.44, p2));
+              (1 - smoothstep(dtItem.endP - 0.01, dtItem.endP + 0.08, p2)) *
+              (1 - smoothstep(0.32, 0.41, p2));
 
             const drawSegs = Math.floor(tip * DEFLECT_SEGS);
             dtItem.geo.setDrawRange(0, drawSegs * DEFLECT_RADIAL * 6);
@@ -5423,14 +5610,26 @@ export function ObsidianRock3D({
             dtItem.mesh.visible = tip > 0.005 && trailFade > 0.005;
 
             const headAlive =
-              smoothstep(0.02, 0.12, tip) *
-              (1 - smoothstep(0.58, 0.92, tip)) *
+              smoothstep(0.02, 0.1, tip) *
+              (1 - smoothstep(0.66, 0.96, tip)) *
               trailFade;
             dtItem.head.visible = headAlive > 0.005;
             if (dtItem.head.visible) {
               dtItem.curve.getPointAt(Math.min(0.995, tip), s2DeflectTmp);
               dtItem.head.position.copy(s2DeflectTmp);
-              dtItem.headMat.opacity = 0.42 * headAlive;
+              dtItem.headMat.opacity = 0.85 * headAlive;
+            }
+
+            // Crisp crimson impact rejection ripple as each noise stream hits its deflection knee (tip ~ 0.28 -> 0.70)
+            const hitProg = Math.max(0, Math.min(1, (tip - 0.28) / 0.42));
+            const hitAlpha =
+              Math.sin(hitProg * Math.PI) *
+              (1 - hitProg * 0.45) *
+              trailFade;
+            dtItem.impactRing.visible = hitProg > 0.01 && hitProg < 0.99 && hitAlpha > 0.006;
+            if (dtItem.impactRing.visible) {
+              dtItem.impactRing.scale.setScalar(0.55 + hitProg * 2.2);
+              dtItem.impactMat.opacity = hitAlpha * 0.52;
             }
           }
         }
