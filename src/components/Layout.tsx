@@ -326,7 +326,7 @@ export function Layout({ children }: LayoutProps) {
               className="h-8 w-8 rounded-full"
             />
             <p className="text-xs text-ink-muted">
-              {SITE_META.owner} — {SITE_META.role}
+              © {new Date().getFullYear()} {SITE_META.owner}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-5 text-xs text-ink-muted">
