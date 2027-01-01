@@ -115,6 +115,12 @@ export function Layout({ children }: LayoutProps) {
             aria-label="Arsal — Arsalan Sheikh home"
             className="pointer-events-auto group relative flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1"
           >
+            <img
+              src="/logo-ripples.svg"
+              alt=""
+              aria-hidden="true"
+              className="h-8 w-8 rounded-full sm:h-10 sm:w-10"
+            />
             <svg
               viewBox="0 0 132 40"
               className="h-7 w-auto sm:h-9"
