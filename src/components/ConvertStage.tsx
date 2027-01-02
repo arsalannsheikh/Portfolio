@@ -46,6 +46,9 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
     const usTagRef = useRef<HTMLDivElement>(null);
     const buyerTagRef = useRef<HTMLDivElement>(null);
     const buyerDotRef = useRef<HTMLSpanElement>(null);
+    const buyerFocusRef = useRef<HTMLDivElement>(null);
+    const buyerFocusDotRef = useRef<HTMLSpanElement>(null);
+    const buyerFocusStateRef = useRef<HTMLSpanElement>(null);
 
     const [reducedVisible, setReducedVisible] = useState(false);
 
@@ -107,6 +110,10 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
             buyerTagRef.current.style.opacity = '0';
             buyerTagRef.current.style.visibility = 'hidden';
           }
+          if (buyerFocusRef.current) {
+            buyerFocusRef.current.style.opacity = '0';
+            buyerFocusRef.current.style.visibility = 'hidden';
+          }
         }
 
         function applyUpdate(enterAlpha: number, p3Raw: number) {
@@ -133,9 +140,9 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           // Integrated smoked-glass HUD beat pill (zero collision with clock ring!)
           if (cardRef.current && statusRef.current) {
             const beats: [number, number, string, boolean][] = [
-              [0.16, 0.43, 'Pause', false],
-              [0.45, 0.63, 'Clarity lands', false],
-              [0.65, 0.96, 'Time confirmed', true],
+              [0.18, 0.43, 'Buyer pauses', false],
+              [0.44, 0.62, 'Clarity lands', false],
+              [0.63, 0.96, 'Time confirmed', true],
             ];
             let text = '';
             let op = 0;
@@ -180,9 +187,9 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
             }
           }
 
-          // Smoked-obsidian glass light labels anchored beside Us (warm gold) & Buyer (cool ivory -> gold)
-          const tagIn = easeInOutCubic(smoothstep01(0.16, 0.22, p3));
-          const tagOut = 1 - smoothstep01(0.50, 0.57, p3);
+          // Wide-shot light labels during arrival (fade out as camera zooms onto Buyer fork)
+          const tagIn = easeInOutCubic(smoothstep01(0.11, 0.16, p3));
+          const tagOut = 1 - smoothstep01(0.19, 0.23, p3);
           const tagOp = tagIn * tagOut;
           const tagShift = (1 - tagIn) * 8;
           if (usTagRef.current) {
@@ -198,13 +205,45 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
             buyerTagRef.current.style.transform = `translate3d(${(-tagShift).toFixed(1)}px, 0, 0)`;
           }
           if (buyerDotRef.current) {
-            const warm = p3 > 0.45;
+            const warm = p3 > 0.42;
             buyerDotRef.current.style.backgroundColor = warm
               ? '#FDE68A'
               : '#E2E8F0';
             buyerDotRef.current.style.boxShadow = warm
               ? '0 0 9px rgba(251, 191, 36, 0.92)'
               : '0 0 8px rgba(226, 232, 240, 0.85)';
+          }
+
+          // Close-up Buyer focus badge (HESITATING -> ALIGNED as golden reply wave intercepts walked-away orb)
+          if (buyerFocusRef.current) {
+            const fIn = easeInOutCubic(smoothstep01(0.26, 0.31, p3));
+            const fOut = 1 - smoothstep01(0.50, 0.55, p3);
+            const fOp = fIn * fOut;
+            const aligned = p3 >= 0.468;
+            buyerFocusRef.current.style.opacity = fOp.toFixed(3);
+            buyerFocusRef.current.style.visibility =
+              fOp > 0.005 ? 'visible' : 'hidden';
+            buyerFocusRef.current.style.transform = `translateY(${((1 - fIn) * 6).toFixed(1)}px)`;
+            buyerFocusRef.current.style.borderColor = aligned
+              ? 'rgba(253, 230, 138, 0.34)'
+              : 'rgba(125, 211, 252, 0.30)';
+            if (buyerFocusDotRef.current) {
+              buyerFocusDotRef.current.style.backgroundColor = aligned
+                ? '#FDE68A'
+                : '#7DD3FC';
+              buyerFocusDotRef.current.style.boxShadow = aligned
+                ? '0 0 10px rgba(251, 191, 36, 0.95)'
+                : '0 0 10px rgba(125, 211, 252, 0.92)';
+            }
+            if (buyerFocusStateRef.current) {
+              const label = aligned ? 'Aligned' : 'Hesitating';
+              if (buyerFocusStateRef.current.textContent !== label) {
+                buyerFocusStateRef.current.textContent = label;
+              }
+              buyerFocusStateRef.current.style.color = aligned
+                ? 'rgba(253, 230, 138, 0.94)'
+                : 'rgba(186, 230, 253, 0.94)';
+            }
           }
         }
 
@@ -298,7 +337,7 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
         style={{ opacity: 0, visibility: 'hidden' }}
         className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
       >
-        {/* Smoked-obsidian glass light labels beside Us (warm gold) and Buyer (cool ivory -> gold) */}
+        {/* Smoked-obsidian glass light labels beside Us (warm gold) and Buyer (cool silver -> gold) */}
         <div
           ref={usTagRef}
           aria-hidden="true"
@@ -319,7 +358,7 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           ref={buyerTagRef}
           aria-hidden="true"
           style={{ opacity: 0, visibility: 'hidden' }}
-          className="pointer-events-none absolute left-[calc(50%+54px)] top-[calc(50%+9.5svh)] z-20 flex items-center sm:left-[calc(50%+26.5svh)] sm:top-[calc(50%+18.5svh)]"
+          className="pointer-events-none absolute left-[calc(50%+54px)] top-[calc(50%+9.5svh)] z-20 flex items-center sm:left-[calc(50%+26.5svh)] sm:top-[calc(50%+10.5svh)]"
         >
           <span className="hidden h-px w-6 bg-gradient-to-l from-stone-200/25 to-stone-200/80 sm:block" />
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 bg-[#060A0D]/76 px-2.5 py-1 font-mono text-[9.5px] font-medium uppercase tracking-[0.2em] text-stone-100/92 shadow-[0_8px_24px_rgba(0,0,0,0.48)] backdrop-blur-md sm:text-[10px]">
@@ -330,6 +369,36 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
             />
             <span>Buyer</span>
           </span>
+        </div>
+
+        {/* Close-up Buyer focus badge positioned cleanly in upper-right negative space */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-[calc(50%-22svh)] z-20 -translate-x-1/2 sm:left-[calc(50%+20svh)] sm:top-[calc(50%-26svh)] sm:translate-x-0"
+        >
+          <div
+            ref={buyerFocusRef}
+            style={{
+              opacity: 0,
+              visibility: 'hidden',
+              borderColor: 'rgba(125, 211, 252, 0.30)',
+            }}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border bg-[#060A0D]/80 px-3.5 py-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-stone-100/94 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md"
+          >
+            <span
+              ref={buyerFocusDotRef}
+              className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#7DD3FC]"
+              style={{ boxShadow: '0 0 10px rgba(125, 211, 252, 0.92)' }}
+            />
+            <span>Buyer</span>
+            <span className="h-2.5 w-px bg-white/16" />
+            <span
+              ref={buyerFocusStateRef}
+              style={{ color: 'rgba(186, 230, 253, 0.94)' }}
+            >
+              Hesitating
+            </span>
+          </div>
         </div>
 
         {/* Architectural 2 o'clock Meeting Booked confirmation badge */}

@@ -9,8 +9,20 @@ const listeners = new Set<Listener>();
 
 
 
-// Scene-change transition: content blurs and dims slightly (never a black
-// screen), the jump happens underneath, then it sharpens into the new scene.
+let pendingRefreshRaf = 0;
+function scheduleScrollRefresh(): void {
+  if (typeof window === 'undefined') return;
+  if (pendingRefreshRaf) {
+    window.cancelAnimationFrame(pendingRefreshRaf);
+  }
+  pendingRefreshRaf = window.requestAnimationFrame(() => {
+    pendingRefreshRaf = 0;
+    ScrollTrigger.refresh();
+    ScrollTrigger.update();
+  });
+}
+
+// Fast GPU-composited dark obsidian veil for scene-change jumps (zero backdrop-filter readback stall!)
 let transitionBusy = false;
 function transitionJump(jump: () => void, after?: () => void): void {
   if (transitionBusy) {
@@ -22,28 +34,34 @@ function transitionJump(jump: () => void, after?: () => void): void {
   const veil = document.createElement('div');
   veil.style.cssText =
     'position:fixed;inset:0;z-index:9998;pointer-events:none;opacity:0;' +
-    'background:rgba(5,7,13,0.55);backdrop-filter:blur(18px) saturate(1.2);' +
-    '-webkit-backdrop-filter:blur(14px) saturate(1.2);transition:opacity 450ms ease';
+    'background:rgba(4,7,15,0.92);will-change:opacity;' +
+    'transition:opacity 200ms cubic-bezier(0.22,1,0.36,1)';
   document.body.appendChild(veil);
   requestAnimationFrame(() => {
     veil.style.opacity = '1';
     window.setTimeout(() => {
       jump();
-      window.setTimeout(() => {
-        veil.style.opacity = '0';
-        window.setTimeout(() => {
-          veil.remove();
-          transitionBusy = false;
-          after?.();
-        }, 470);
-      }, 60);
-    }, 460);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          veil.style.opacity = '0';
+          window.setTimeout(() => {
+            veil.remove();
+            transitionBusy = false;
+            after?.();
+          }, 240);
+        });
+      });
+    }, 210);
   });
 }
 
 export const stageMode = {
   isEnabled(): boolean {
     return enabled;
+  },
+
+  scheduleRefresh(): void {
+    scheduleScrollRefresh();
   },
 
   // Enable stages without toggle's landing logic (caller handles position).
@@ -89,8 +107,7 @@ export const stageMode = {
                 aboutNow.getBoundingClientRect().top + window.scrollY + 36;
               window.scrollTo({ top: target, behavior: 'instant' });
             }
-            ScrollTrigger.refresh();
-            ScrollTrigger.update();
+            scheduleScrollRefresh();
           });
         });
       });
@@ -100,19 +117,15 @@ export const stageMode = {
     enabled = !enabled;
     listeners.forEach((fn) => fn(enabled));
 
-    // Wait 2 frames so React mounts/unmounts the stage spacer, then land
-    // deterministically. No smooth scrolling here: animated jumps through
-    // a 2460vh spacer look like the film fast-forwarding.
+    // Wait 2 frames so React commits the stage spacer, land deterministically,
+    // and run ONE deduplicated ScrollTrigger refresh (no synthetic resize event).
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
-        ScrollTrigger.refresh();
         const nextAboutEl = document.getElementById('about');
         const nextAboutTop = nextAboutEl
           ? nextAboutEl.getBoundingClientRect().top + window.scrollY
           : 0;
         if (wasPastJourney) {
-          // Near About (journey just finished): land cleanly below header,
-          // not clipped at the hero/About boundary.
           const landingOffset =
             !enabled && offsetFromAbout < 36 ? 36 : offsetFromAbout;
           window.scrollTo({
@@ -124,9 +137,7 @@ export const stageMode = {
         } else {
           window.scrollTo({ top: 0, behavior: 'instant' });
         }
-        ScrollTrigger.refresh();
-        ScrollTrigger.update();
-        window.dispatchEvent(new Event('resize'));
+        scheduleScrollRefresh();
       });
     });
   },
@@ -234,8 +245,10 @@ export const journeyPlayer = {
       pauseJourney();
       return;
     }
-    // Watching the journey includes its soundtrack.
-    void spaceAudio.setEnabled(true);
+    // Defer audio initialization by 1 frame so it never stalls the click frame.
+    window.requestAnimationFrame(() => {
+      void spaceAudio.setEnabled(true);
+    });
     const begin = () => {
       journeyEndY = journeyTargetY();
       if (journeyEndY <= 0) return;
@@ -250,34 +263,38 @@ export const journeyPlayer = {
       journeyRaf = window.requestAnimationFrame(journeyTick);
     };
     if (!stageMode.isEnabled() && window.scrollY > window.innerHeight * 0.5) {
-      // Deep in the page with stages off: dissolve first, enable + land on
-      // the core underneath, then play. Enabling first would yank the page.
+      // Deep in the page with stages off: fade through dark veil, enable + land on top, then play immediately.
       transitionJump(
         () => {
           stageMode.enableForJourney();
           window.scrollTo({ top: 0, behavior: 'instant' });
+          scheduleScrollRefresh();
         },
-        () => window.setTimeout(begin, 150),
+        begin,
       );
     } else if (!stageMode.isEnabled()) {
-      stageMode.toggle();
-      // Let React mount the stage spacer and GSAP re-bind first.
-      window.setTimeout(begin, 420);
+      stageMode.enableForJourney();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          scheduleScrollRefresh();
+          begin();
+        });
+      });
     } else if (journeyState === 'paused') {
       begin();
     } else if (window.scrollY > window.innerHeight * 0.5 && window.scrollY < journeyTargetY() - 4) {
       // Already inside the journey: continue from here, don't restart.
       begin();
     } else if (window.scrollY > window.innerHeight * 0.5) {
-      // Deep in the page (e.g. Work): blur-dissolve back to the core,
-      // then play. No fast-backward shot through the whole page.
+      // Deep in the page (e.g. Work): fast dark fade-through back to the core, then play.
       transitionJump(
         () => window.scrollTo({ top: 0, behavior: 'instant' }),
-        () => begin(),
+        begin,
       );
     } else {
       window.scrollTo({ top: 0, behavior: 'instant' });
-      window.setTimeout(begin, 120);
+      begin();
     }
   },
 

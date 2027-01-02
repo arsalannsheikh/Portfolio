@@ -162,7 +162,7 @@ class SpaceSoundtrackController {
     dryBus.connect(master);
 
     const convolver = ctx.createConvolver();
-    convolver.buffer = createCathedralImpulse(ctx, 4.6, 1.12);
+    convolver.buffer = createCathedralImpulse(ctx, 2.4, 1.35);
     const wetBus = ctx.createGain();
     wetBus.gain.value = 0.72;
     convolver.connect(wetBus);

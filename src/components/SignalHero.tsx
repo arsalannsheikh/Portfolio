@@ -10,7 +10,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import { AMBIENT_DRIFT_TERMS } from '../data/heroField';
 import type { AmbientSignalTerm } from '../data/heroField';
 import type { PaletteId } from '../data/palettes';
-import { gsap, registerGsapPlugins, ScrollTrigger } from '../lib/gsap';
+import { gsap, registerGsapPlugins } from '../lib/gsap';
 import { spaceAudio } from '../lib/spaceAudio';
 import { stageMode } from '../lib/stageMode';
 import { ConvertStage } from './ConvertStage';
@@ -244,6 +244,8 @@ export function SignalHero({ palette }: SignalHeroProps) {
   const gatewayPillRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const emergeArcRef = useRef<SVGPathElement>(null);
   const mobileEmergeArcRef = useRef<SVGPathElement>(null);
+  const heroTrackRef = useRef<SVGPathElement>(null);
+  const mobileHeroTrackRef = useRef<SVGPathElement>(null);
   const ambientTagRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const ambientTlsRef = useRef<gsap.core.Timeline[]>([]);
   const convertStageRef = useRef<ConvertStageHandle>(null);
@@ -466,8 +468,6 @@ export function SignalHero({ palette }: SignalHeroProps) {
       if (ambientNearParallaxRef.current) {
         ambientNearParallaxRef.current.style.transform = `translate3d(${(parallax.x * 1.3 - ptrX * 1.15).toFixed(1)}px, ${(parallax.y * 1.3 - ptrY * 1.15).toFixed(1)}px, 0)`;
       }
-
-      syncScrollOverlaysRef.current?.();
     }
 
     rafId = window.requestAnimationFrame(tick);
@@ -489,12 +489,15 @@ export function SignalHero({ palette }: SignalHeroProps) {
 
     const arcEl = emergeArcRef.current;
     const mobArcEl = mobileEmergeArcRef.current;
+    const trackEl = heroTrackRef.current;
+    const mobTrackEl = mobileHeroTrackRef.current;
 
     // Reset all stage overlays cleanly before binding active mode
     function resetToOpeningRest() {
       interactionRef.current.scrollProgress = 0;
       interactionRef.current.smoothScrollProgress = 0;
       interactionRef.current.stage2Altitude = 0;
+      interactionRef.current.snapScroll = true;
       convertStageRef.current?.reset();
       growStageRef.current?.reset();
       spaceAudio.setJourneyProgress(0);
@@ -523,8 +526,8 @@ export function SignalHero({ palette }: SignalHeroProps) {
       marketMarkerRefs.current.forEach((el) => {
         if (el) el.style.opacity = '0';
       });
-      // Clear the hero->About seam arc; direct mode redraws it on scroll.
-      for (const pEl of [arcEl, mobArcEl]) {
+      // Clear the hero->About bridge when stages are active; Direct mode draws it on scroll.
+      for (const pEl of [arcEl, mobArcEl, trackEl, mobTrackEl]) {
         if (pEl) pEl.style.opacity = '0';
       }
       gatewayMarkerRefs.current.forEach((el) => {
@@ -538,7 +541,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
         if (!pEl) continue;
         pEl.style.strokeDasharray = 'none';
         pEl.style.strokeDashoffset = '0';
-        pEl.style.opacity = '1';
+        pEl.style.opacity = stagesEnabled ? '0' : '1';
       }
       return;
     }
@@ -552,24 +555,32 @@ export function SignalHero({ palette }: SignalHeroProps) {
       }
 
       if (!stagesEnabled) {
-        // Direct mode: Obsidian Signal Core stays interactive at rest; scrolling down immediately brings up #about with a smooth connecting seam line!
+        // Direct mode: graceful organic curve blooms softly from beneath the Obsidian orb
+        // and reaches (532/1200, 100svh) / (122/390, 100svh) right at scrollY = 0.35 * vh,
+        // locking seamlessly into HomePage's 0.65 * vh focal line (zero gap!).
         resetToOpeningRest();
-        ScrollTrigger.create({
-          trigger: heroEl,
-          start: 'top top',
-          end: 'bottom 25%',
-          scrub: 0.35,
-          onUpdate: (self) => {
-            const raw = Math.max(0, Math.min(1, self.progress / 0.65));
-            const lineP = raw * raw * (3 - 2 * raw);
-            for (const pEl of [arcEl, mobArcEl]) {
-              if (!pEl) continue;
-              pEl.style.strokeDashoffset = `${(1 - lineP).toFixed(4)}`;
-              pEl.style.opacity = lineP.toFixed(3);
-            }
-          },
-        });
-        return;
+        const applyBridge = () => {
+          const span = Math.max(1, window.innerHeight * 0.35);
+          const raw = Math.max(0, Math.min(1, window.scrollY / span));
+          const eased = raw * raw * (3 - 2 * raw);
+          const op = Math.min(1, raw * 4.0);
+          const trackOp = Math.min(1, raw * 3.0);
+          for (const pEl of [arcEl, mobArcEl]) {
+            if (!pEl) continue;
+            pEl.style.strokeDashoffset = `${(1 - eased).toFixed(4)}`;
+            pEl.style.opacity = op.toFixed(3);
+          }
+          for (const tEl of [trackEl, mobTrackEl]) {
+            if (tEl) tEl.style.opacity = trackOp.toFixed(3);
+          }
+        };
+        applyBridge();
+        window.addEventListener('scroll', applyBridge, { passive: true });
+        window.addEventListener('resize', applyBridge, { passive: true });
+        return () => {
+          window.removeEventListener('scroll', applyBridge);
+          window.removeEventListener('resize', applyBridge);
+        };
       }
 
       // Full 3D Stages mode across 2460vh spacer: Opening -> Stage 01 Target -> Stage 02 Reach -> Stage 03 Convert -> Stage 04 Grow
@@ -597,10 +608,10 @@ export function SignalHero({ palette }: SignalHeroProps) {
         const inStage2 = p * STAGE1_SCROLL_SCALE >= 0.855 && !inStage3 && !inStage4;
 
         const s3Enter = inStage3
-          ? smoothstep01(0.015, 0.095, p3) * (1 - smoothstep01(0.94, 0.996, p3))
+          ? smoothstep01(0.0, 0.1, p3) * (1 - smoothstep01(0.9, 0.985, p3))
           : 0;
         const s4Enter = inStage4
-          ? smoothstep01(0.02, 0.10, p4) * (1 - smoothstep01(0.94, 0.996, p4))
+          ? smoothstep01(0.0, 0.1, p4) * (1 - smoothstep01(0.95, 0.998, p4))
           : 0;
 
         spaceAudio.setJourneyProgress(p);
@@ -666,7 +677,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
         }
 
         const stage2In = inStage2 ? Math.max(0, Math.min(1, p2 / 0.02)) : 0;
-        const s2HudOut = inStage3 || inStage4 ? 0 : 1 - smoothstep01(0.89, 0.95, p2);
+        const s2HudOut = inStage3 || inStage4 ? 0 : 1 - smoothstep01(0.87, 0.95, p2);
         const stageEndOut = 1 - smoothstep01(0.94, 0.996, p4);
         const darkCurtain =
           inStage2 || inStage3 || inStage4
@@ -732,10 +743,12 @@ export function SignalHero({ palette }: SignalHeroProps) {
         convertStageRef.current?.update(s3Enter, p3);
         growStageRef.current?.update(s4Enter, p4);
 
-        // Suppress orphaned standalone seam line when stages are active (HomePage spine glides up inside the obsidian dive)
-        for (const pEl of [arcEl, mobArcEl]) {
+        // Suppress hero bridge while 3D stages are active (HomePage spine glides up inside Stage 04 dive)
+        for (const pEl of [arcEl, mobArcEl, trackEl, mobTrackEl]) {
           if (!pEl) continue;
-          pEl.style.strokeDashoffset = '1';
+          if (pEl === arcEl || pEl === mobArcEl) {
+            pEl.style.strokeDashoffset = '1';
+          }
           pEl.style.opacity = '0';
         }
       };
@@ -770,13 +783,10 @@ export function SignalHero({ palette }: SignalHeroProps) {
       };
     }, spacerEl);
 
-    const refreshRaf = window.requestAnimationFrame(() => {
-      ScrollTrigger.refresh();
-    });
+    stageMode.scheduleRefresh();
 
     return () => {
       syncScrollOverlaysRef.current = null;
-      window.cancelAnimationFrame(refreshRaf);
       ctx.revert();
     };
   }, [stagesEnabled, reducedMotion]);
@@ -907,7 +917,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
         className={`${
-          stagesEnabled && !reducedMotion ? 'sticky top-0' : 'relative'
+          !reducedMotion ? 'sticky top-0' : 'relative'
         } flex h-[100svh] w-full items-center justify-center overflow-hidden`}
       >
         <SpaceStarfield palette={palette} interactionRef={interactionRef} />
@@ -970,7 +980,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
         >
           <Suspense fallback={null}>
             <LazyObsidianRock3D
-              key="obsidian-stage4-3d-v8"
+              key="obsidian-stage4-3d-v23"
               palette={palette}
               interactionRef={interactionRef}
               onReady={handleSceneReady}
@@ -1240,33 +1250,51 @@ export function SignalHero({ palette }: SignalHeroProps) {
           </p>
         </div>
 
-        {/* Stage 03 Convert — calm thread convergence, hesitation dissolve, and booked meeting */}
-        {!reducedMotion && stagesEnabled ? (
-          <ConvertStage ref={convertStageRef} />
-        ) : null}
+        {/* Keep Stage 03 & 04 mounted when motion is allowed so toggling never spikes React/GPU */}
+        {!reducedMotion ? <ConvertStage ref={convertStageRef} /> : null}
+        {!reducedMotion ? <GrowStage ref={growStageRef} /> : null}
 
-        {/* Stage 04 Grow — compounding loops, joining feeder nodes, and steady glowing mark */}
-        {!reducedMotion && stagesEnabled ? (
-          <GrowStage ref={growStageRef} />
-        ) : null}
+        {/* Subtle bottom nebula-to-canvas melt in Direct mode so hero seam has zero horizontal edge */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-0 bottom-0 z-[15] h-[20svh] bg-gradient-to-b from-transparent to-canvas transition-opacity duration-200 ${
+            stagesEnabled ? 'opacity-0' : 'opacity-100'
+          }`}
+        />
 
-        {/* Bottom seam bridge connecting thin falling tail seamlessly into About (M532,0 desktop / M122,0 mobile) */}
+        {/* Graceful organic curved signal emerging softly beneath Obsidian orb into HomePage S-wave river (Direct mode) */}
         <svg
           aria-hidden="true"
-          viewBox="0 0 1200 120"
+          viewBox="0 0 1200 360"
           preserveAspectRatio="none"
-          className="pointer-events-none absolute bottom-0 top-[84svh] left-0 z-20 hidden h-[16svh] w-full overflow-visible lg:block"
+          className={`pointer-events-none absolute bottom-0 left-0 top-[64svh] z-20 hidden h-[36svh] w-full overflow-visible transition-opacity duration-200 lg:block ${
+            stagesEnabled ? 'opacity-0' : 'opacity-100'
+          }`}
         >
           <defs>
+            <linearGradient id="heroTrackGrad" x1="50%" y1="0%" x2="44%" y2="100%">
+              <stop offset="0%" stopColor="var(--border-hairline)" stopOpacity="0" />
+              <stop offset="40%" stopColor="var(--border-hairline)" stopOpacity="0.6" />
+              <stop offset="100%" stopColor="var(--border-hairline)" stopOpacity="1" />
+            </linearGradient>
             <linearGradient id="heroCurveGrad" x1="50%" y1="0%" x2="44%" y2="100%">
               <stop offset="0%" stopColor="#A5F3FC" stopOpacity="0" />
-              <stop offset="35%" stopColor="#22D3EE" stopOpacity="0.85" />
+              <stop offset="28%" stopColor="#22D3EE" stopOpacity="0.88" />
               <stop offset="100%" stopColor="var(--accent-core)" stopOpacity="1" />
             </linearGradient>
           </defs>
           <path
+            ref={heroTrackRef}
+            d="M 600,0 C 595,120 558,240 532,360"
+            fill="none"
+            stroke="url(#heroTrackGrad)"
+            strokeWidth="1.5"
+            vectorEffect="non-scaling-stroke"
+            style={{ opacity: 0 }}
+          />
+          <path
             ref={emergeArcRef}
-            d="M558,0 C546,48 536,84 532,120"
+            d="M 600,0 C 595,120 558,240 532,360"
             pathLength={1}
             fill="none"
             stroke="url(#heroCurveGrad)"
@@ -1281,16 +1309,39 @@ export function SignalHero({ palette }: SignalHeroProps) {
         </svg>
         <svg
           aria-hidden="true"
-          viewBox="0 0 390 120"
+          viewBox="0 0 390 360"
           preserveAspectRatio="none"
-          className="pointer-events-none absolute bottom-0 top-[84svh] left-0 z-20 block h-[16svh] w-full overflow-visible lg:hidden"
+          className={`pointer-events-none absolute bottom-0 left-0 top-[64svh] z-20 block h-[36svh] w-full overflow-visible transition-opacity duration-200 lg:hidden ${
+            stagesEnabled ? 'opacity-0' : 'opacity-100'
+          }`}
         >
+          <defs>
+            <linearGradient id="heroTrackGradMobile" x1="50%" y1="0%" x2="31%" y2="100%">
+              <stop offset="0%" stopColor="var(--border-hairline)" stopOpacity="0" />
+              <stop offset="40%" stopColor="var(--border-hairline)" stopOpacity="0.6" />
+              <stop offset="100%" stopColor="var(--border-hairline)" stopOpacity="1" />
+            </linearGradient>
+            <linearGradient id="heroCurveGradMobile" x1="50%" y1="0%" x2="31%" y2="100%">
+              <stop offset="0%" stopColor="#A5F3FC" stopOpacity="0" />
+              <stop offset="28%" stopColor="#22D3EE" stopOpacity="0.88" />
+              <stop offset="100%" stopColor="var(--accent-core)" stopOpacity="1" />
+            </linearGradient>
+          </defs>
+          <path
+            ref={mobileHeroTrackRef}
+            d="M 195,0 C 190,120 150,240 122,360"
+            fill="none"
+            stroke="url(#heroTrackGradMobile)"
+            strokeWidth="1.5"
+            vectorEffect="non-scaling-stroke"
+            style={{ opacity: 0 }}
+          />
           <path
             ref={mobileEmergeArcRef}
-            d="M148,0 C136,48 126,84 122,120"
+            d="M 195,0 C 190,120 150,240 122,360"
             pathLength={1}
             fill="none"
-            stroke="url(#heroCurveGrad)"
+            stroke="url(#heroCurveGradMobile)"
             strokeWidth="2.5"
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"

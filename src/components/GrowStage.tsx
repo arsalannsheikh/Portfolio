@@ -110,9 +110,9 @@ export const GrowStage = forwardRef<GrowStageHandle, GrowStageProps>(
           // Integrated smoked-glass HUD beat pill (zero collision with 16-node network!)
           if (cardRef.current && statusRef.current) {
             const beats: [number, number, string, boolean][] = [
-              [0.06, 0.27, 'First win', false],
-              [0.28, 0.72, 'Compounding', true],
-              [0.74, 0.93, 'Enter the work', true],
+              [0.05, 0.23, 'First win', false],
+              [0.24, 0.65, 'Compounding', true],
+              [0.68, 0.93, 'Enter the work', true],
             ];
             let text = '';
             let op = 0;
@@ -167,7 +167,7 @@ export const GrowStage = forwardRef<GrowStageHandle, GrowStageProps>(
               className="pointer-events-none absolute inset-0"
               style={{
                 backgroundImage:
-                  'radial-gradient(ellipse 58% 46% at 50% 45%, rgba(249, 115, 22, 0.16) 0%, rgba(52, 211, 153, 0.10) 42%, transparent 74%)',
+                  'radial-gradient(ellipse 62% 48% at 50% 42%, rgba(16, 185, 129, 0.20) 0%, rgba(14, 116, 144, 0.12) 44%, transparent 76%)',
               }}
             />
             <div
