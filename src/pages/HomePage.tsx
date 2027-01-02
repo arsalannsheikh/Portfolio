@@ -129,7 +129,11 @@ export function HomePage() {
       <SignalHero palette={activePalette} />
 
       {/* overflow-x-clip keeps sticky GtmStageSection functional while blocking horizontal scroll */}
-      <div ref={pipelineRef} className="relative overflow-x-clip">
+      <div ref={pipelineRef} className="relative z-20 overflow-x-clip">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 -top-24 bottom-0 -z-10 bg-gradient-to-b from-transparent via-canvas/95 via-[120px] to-canvas"
+        />
         {/* Continuous curved glowing SVG signal path weaving through all sections */}
         <svg
           aria-hidden="true"

@@ -732,17 +732,26 @@ export function SignalHero({ palette }: SignalHeroProps) {
         convertStageRef.current?.update(s3Enter, p3);
         growStageRef.current?.update(s4Enter, p4);
 
-        // Seam bridge carries Stage 04's exiting mark smoothly down into About
-        const rawLine = inStage4 ? smoothstep01(0.92, 1.0, p4) : 0;
-        const lineP = rawLine * rawLine * (3 - 2 * rawLine);
+        // Suppress orphaned standalone seam line when stages are active (HomePage spine glides up inside the obsidian dive)
         for (const pEl of [arcEl, mobArcEl]) {
           if (!pEl) continue;
-          pEl.style.strokeDashoffset = `${(1 - lineP).toFixed(4)}`;
-          pEl.style.opacity = lineP.toFixed(3);
+          pEl.style.strokeDashoffset = '1';
+          pEl.style.opacity = '0';
         }
       };
 
       syncScrollOverlaysRef.current = syncScrollOverlays;
+
+      let lastSyncedP = -1;
+      const tickSync = () => {
+        const curP =
+          interactionRef.current.smoothScrollProgress ??
+          interactionRef.current.scrollProgress;
+        if (Math.abs(curP - lastSyncedP) < 0.00004) return;
+        lastSyncedP = curP;
+        syncScrollOverlays();
+      };
+      gsap.ticker.add(tickSync);
 
       gsap.to(interactionRef.current, {
         scrollProgress: 1,
@@ -755,6 +764,10 @@ export function SignalHero({ palette }: SignalHeroProps) {
           scrub: 0.55,
         },
       });
+
+      return () => {
+        gsap.ticker.remove(tickSync);
+      };
     }, spacerEl);
 
     const refreshRaf = window.requestAnimationFrame(() => {
@@ -765,6 +778,104 @@ export function SignalHero({ palette }: SignalHeroProps) {
       syncScrollOverlaysRef.current = null;
       window.cancelAnimationFrame(refreshRaf);
       ctx.revert();
+    };
+  }, [stagesEnabled, reducedMotion]);
+
+  // Bounded physical wheel speed cap strictly inside the 3D journey (native speed resumes below in #about/#work)
+  useEffect(() => {
+    if (!stagesEnabled || reducedMotion) return;
+    const spacerEl = spacerRef.current;
+    if (!spacerEl) return;
+
+    let wheelRaf = 0;
+    let lastNow = 0;
+    let targetY = window.scrollY;
+    let lastWrittenY = window.scrollY;
+
+    const cancelWheel = () => {
+      if (wheelRaf) {
+        window.cancelAnimationFrame(wheelRaf);
+        wheelRaf = 0;
+      }
+      targetY = window.scrollY;
+      lastWrittenY = window.scrollY;
+    };
+
+    const stepWheel = (now: number) => {
+      const dt = lastNow > 0 ? Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000)) : 0.016;
+      lastNow = now;
+      const currentY = window.scrollY;
+      const diff = targetY - currentY;
+      if (Math.abs(diff) < 0.5) {
+        lastWrittenY = targetY;
+        window.scrollTo({ top: targetY, behavior: 'instant' });
+        wheelRaf = 0;
+        lastNow = 0;
+        return;
+      }
+      const maxStep = window.innerHeight * 1.25 * dt;
+      const desired = diff * (1 - Math.exp(-10.5 * dt));
+      const nextY = currentY + Math.max(-maxStep, Math.min(maxStep, desired));
+      lastWrittenY = nextY;
+      window.scrollTo({ top: nextY, behavior: 'instant' });
+      wheelRaf = window.requestAnimationFrame(stepWheel);
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) return;
+      const target = e.target as Element | null;
+      if (target?.closest('[role="dialog"]')) return;
+
+      const maxJourneyY = Math.max(
+        0,
+        spacerEl.offsetTop + spacerEl.offsetHeight - window.innerHeight,
+      );
+      const rawDelta =
+        e.deltaMode === 1
+          ? e.deltaY * 16
+          : e.deltaMode === 2
+            ? e.deltaY * window.innerHeight
+            : e.deltaY;
+      if (Math.abs(rawDelta) < 0.1) return;
+
+      const curY = window.scrollY;
+      if (curY >= maxJourneyY && rawDelta > 0) {
+        cancelWheel();
+        return;
+      }
+      if (curY > maxJourneyY + 24 && rawDelta < 0) return;
+      if (curY <= 0 && rawDelta < 0) return;
+
+      e.preventDefault();
+      if (!wheelRaf || Math.abs(curY - lastWrittenY) > 64) {
+        targetY = curY;
+      }
+
+      const maxImpulse = window.innerHeight * 0.24;
+      const clampedImpulse = Math.max(-maxImpulse, Math.min(maxImpulse, rawDelta));
+      targetY = Math.max(0, Math.min(maxJourneyY + 12, targetY + clampedImpulse));
+
+      const maxBuffer = window.innerHeight * 0.65;
+      const bufDiff = targetY - curY;
+      if (Math.abs(bufDiff) > maxBuffer) {
+        targetY = curY + Math.sign(bufDiff) * maxBuffer;
+      }
+
+      if (!wheelRaf) {
+        lastNow = performance.now();
+        wheelRaf = window.requestAnimationFrame(stepWheel);
+      }
+    };
+
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('pointerdown', cancelWheel, { passive: true });
+    window.addEventListener('keydown', cancelWheel, { passive: true });
+
+    return () => {
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('pointerdown', cancelWheel);
+      window.removeEventListener('keydown', cancelWheel);
+      cancelWheel();
     };
   }, [stagesEnabled, reducedMotion]);
 
@@ -784,7 +895,12 @@ export function SignalHero({ palette }: SignalHeroProps) {
   }
 
   return (
-    <div ref={spacerRef} className="relative w-full">
+    <div
+      ref={spacerRef}
+      className={`relative w-full ${
+        !reducedMotion && stagesEnabled ? '-mb-[62svh]' : ''
+      }`}
+    >
       <section
         ref={heroRef}
         aria-label="Obsidian Signal Core"
@@ -854,7 +970,7 @@ export function SignalHero({ palette }: SignalHeroProps) {
         >
           <Suspense fallback={null}>
             <LazyObsidianRock3D
-              key="obsidian-stage4-3d-v2"
+              key="obsidian-stage4-3d-v8"
               palette={palette}
               interactionRef={interactionRef}
               onReady={handleSceneReady}
@@ -1041,13 +1157,12 @@ export function SignalHero({ palette }: SignalHeroProps) {
             opacity: 0,
             transform: 'translate(-50%, -50%) translateY(6px) scale(1)',
             transformOrigin: 'center center',
-            textShadow: '0 1px 12px rgba(255, 246, 224, 0.55)',
+            textShadow: '0 1px 12px rgba(4, 3, 2, 0.85)',
           }}
-          className="pointer-events-none absolute left-1/2 top-[65.5%] z-20 flex flex-col items-center gap-2 text-center"
+          className="pointer-events-none absolute left-1/2 top-[65.5%] z-20 flex flex-col items-center text-center"
         >
-          <span className="h-px w-9 bg-gradient-to-r from-transparent via-[#5B3208]/45 to-transparent" />
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-[9px] font-medium uppercase tracking-[0.22em] text-[#3B1E05]/88 sm:text-[10px]">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.85)]" />
+          <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-amber-200/22 bg-[#07090F]/72 px-2.5 py-1 font-mono text-[9px] font-medium uppercase tracking-[0.22em] text-[#FEF3C7]/94 shadow-[0_6px_20px_rgba(0,0,0,0.45)] backdrop-blur-md sm:text-[10px]">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#FDE68A] shadow-[0_0_10px_rgba(251,191,36,0.92)]" />
             <span>Signal received</span>
           </span>
         </div>

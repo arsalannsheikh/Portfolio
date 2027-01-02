@@ -37,8 +37,15 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
     const rootRef = useRef<HTMLDivElement>(null);
     const hudRef = useRef<HTMLDivElement>(null);
     const cardRef = useRef<HTMLDivElement>(null);
-    const statusRef = useRef<HTMLDivElement>(null);
+    const dotRef = useRef<HTMLSpanElement>(null);
+    const statusRef = useRef<HTMLSpanElement>(null);
     const progressFillRef = useRef<HTMLSpanElement>(null);
+    const bookedRef = useRef<HTMLDivElement>(null);
+    const bookedLineRef = useRef<HTMLSpanElement>(null);
+    const bookedPillRef = useRef<HTMLSpanElement>(null);
+    const usTagRef = useRef<HTMLDivElement>(null);
+    const buyerTagRef = useRef<HTMLDivElement>(null);
+    const buyerDotRef = useRef<HTMLSpanElement>(null);
 
     const [reducedVisible, setReducedVisible] = useState(false);
 
@@ -77,9 +84,28 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           }
           if (cardRef.current) {
             cardRef.current.style.opacity = '0';
+            cardRef.current.style.transform = 'translateY(4px)';
           }
           if (statusRef.current) {
             statusRef.current.textContent = '';
+          }
+          if (bookedRef.current) {
+            bookedRef.current.style.opacity = '0';
+            bookedRef.current.style.visibility = 'hidden';
+          }
+          if (bookedLineRef.current) {
+            bookedLineRef.current.style.transform = 'scaleX(0.05)';
+          }
+          if (bookedPillRef.current) {
+            bookedPillRef.current.style.transform = 'translate3d(-8px, 0, 0)';
+          }
+          if (usTagRef.current) {
+            usTagRef.current.style.opacity = '0';
+            usTagRef.current.style.visibility = 'hidden';
+          }
+          if (buyerTagRef.current) {
+            buyerTagRef.current.style.opacity = '0';
+            buyerTagRef.current.style.visibility = 'hidden';
           }
         }
 
@@ -104,24 +130,81 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
             progressFillRef.current.style.transform = `scaleX(${p3.toFixed(3)})`;
           }
 
-          // Quiet editorial captions: pause, clarity, confirmed.
+          // Integrated smoked-glass HUD beat pill (zero collision with clock ring!)
           if (cardRef.current && statusRef.current) {
-            const beats: [number, number, string][] = [
-              [0.22, 0.42, 'A moment of pause.'],
-              [0.45, 0.62, 'Clarity lands.'],
-              [0.65, 0.94, 'Time confirmed.'],
+            const beats: [number, number, string, boolean][] = [
+              [0.16, 0.43, 'Pause', false],
+              [0.45, 0.63, 'Clarity lands', false],
+              [0.65, 0.96, 'Time confirmed', true],
             ];
             let text = '';
             let op = 0;
-            for (const [a, b, t] of beats) {
+            let confirmed = false;
+            for (const [a, b, t, isConfirmed] of beats) {
               if (p3 >= a && p3 <= b) {
                 text = t;
-                op = smoothstep01(a, a + 0.04, p3) * (1 - smoothstep01(b - 0.04, b, p3));
+                confirmed = isConfirmed;
+                op =
+                  smoothstep01(a, a + 0.04, p3) *
+                  (1 - smoothstep01(b - 0.04, b, p3));
               }
             }
-            if (statusRef.current.textContent !== text) statusRef.current.textContent = text;
+            if (statusRef.current.textContent !== text) {
+              statusRef.current.textContent = text;
+            }
+            if (dotRef.current) {
+              dotRef.current.style.backgroundColor = confirmed
+                ? '#34D399'
+                : '#FDE68A';
+              dotRef.current.style.boxShadow = confirmed
+                ? '0 0 10px rgba(52, 211, 153, 0.95)'
+                : '0 0 8px rgba(251, 191, 36, 0.85)';
+            }
             cardRef.current.style.opacity = op.toFixed(3);
-            cardRef.current.style.letterSpacing = `${(0.02 + (1 - op) * 0.06).toFixed(3)}em`;
+            cardRef.current.style.transform = `translateY(${((1 - op) * 4).toFixed(1)}px)`;
+          }
+
+          // Architectural 2 o'clock confirmation callout anchored off the locked outer ring
+          if (bookedRef.current) {
+            const bookedIn = easeInOutCubic(smoothstep01(0.63, 0.70, p3));
+            const bookedOut = 1 - smoothstep01(0.84, 0.91, p3);
+            const bookedOp = bookedIn * bookedOut;
+            bookedRef.current.style.opacity = bookedOp.toFixed(3);
+            bookedRef.current.style.visibility =
+              bookedOp > 0.005 ? 'visible' : 'hidden';
+            if (bookedLineRef.current) {
+              bookedLineRef.current.style.transform = `scaleX(${Math.max(0.05, bookedIn).toFixed(3)})`;
+            }
+            if (bookedPillRef.current) {
+              bookedPillRef.current.style.transform = `translate3d(${((1 - bookedIn) * -8).toFixed(1)}px, 0, 0)`;
+            }
+          }
+
+          // Smoked-obsidian glass light labels anchored beside Us (warm gold) & Buyer (cool ivory -> gold)
+          const tagIn = easeInOutCubic(smoothstep01(0.16, 0.22, p3));
+          const tagOut = 1 - smoothstep01(0.50, 0.57, p3);
+          const tagOp = tagIn * tagOut;
+          const tagShift = (1 - tagIn) * 8;
+          if (usTagRef.current) {
+            usTagRef.current.style.opacity = tagOp.toFixed(3);
+            usTagRef.current.style.visibility =
+              tagOp > 0.005 ? 'visible' : 'hidden';
+            usTagRef.current.style.transform = `translate3d(${tagShift.toFixed(1)}px, 0, 0)`;
+          }
+          if (buyerTagRef.current) {
+            buyerTagRef.current.style.opacity = tagOp.toFixed(3);
+            buyerTagRef.current.style.visibility =
+              tagOp > 0.005 ? 'visible' : 'hidden';
+            buyerTagRef.current.style.transform = `translate3d(${(-tagShift).toFixed(1)}px, 0, 0)`;
+          }
+          if (buyerDotRef.current) {
+            const warm = p3 > 0.45;
+            buyerDotRef.current.style.backgroundColor = warm
+              ? '#FDE68A'
+              : '#E2E8F0';
+            buyerDotRef.current.style.boxShadow = warm
+              ? '0 0 9px rgba(251, 191, 36, 0.92)'
+              : '0 0 8px rgba(226, 232, 240, 0.85)';
           }
         }
 
@@ -161,6 +244,19 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
                 <div className="flex h-32 w-32 items-center justify-center rounded-full border border-amber-300/45 bg-amber-300/[0.04] sm:h-40 sm:w-40">
                   <span className="h-2.5 w-2.5 rounded-full bg-[#FEF3C7] shadow-[0_0_16px_rgba(251,191,36,0.95)]" />
                 </div>
+              </div>
+              <div className="absolute left-1/2 top-[calc(100%+18px)] -translate-x-1/2">
+                <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-emerald-300/28 bg-[#060A0D]/78 px-3.5 py-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.18em] text-emerald-50/95 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md">
+                  <span
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"
+                    style={{ boxShadow: '0 0 10px rgba(52, 211, 153, 0.95)' }}
+                  />
+                  <span>Meeting booked</span>
+                  <span className="h-2.5 w-px bg-white/15" />
+                  <span className="tracking-[0.14em] text-amber-200/90">
+                    14:00
+                  </span>
+                </span>
               </div>
             </div>
             <div
@@ -202,17 +298,72 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
         style={{ opacity: 0, visibility: 'hidden' }}
         className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
       >
-        {/* Cinematic caption sequence */}
+        {/* Smoked-obsidian glass light labels beside Us (warm gold) and Buyer (cool ivory -> gold) */}
         <div
-          ref={cardRef}
+          ref={usTagRef}
           aria-hidden="true"
-          style={{ opacity: 0 }}
-          className="pointer-events-none absolute bottom-[19svh] left-1/2 z-20 -translate-x-1/2 whitespace-nowrap text-center [@media(max-height:600px)]:bottom-auto [@media(max-height:600px)]:top-[60px]"
+          style={{ opacity: 0, visibility: 'hidden' }}
+          className="pointer-events-none absolute right-[calc(50%+54px)] top-[calc(50%-9.5svh)] z-20 flex items-center sm:right-[calc(50%+26.5svh)] sm:top-[calc(50%-18.5svh)]"
         >
-          <span ref={statusRef} className="text-xl font-light tracking-[0.02em] text-white/95 sm:text-2xl [@media(max-height:600px)]:text-base" style={{ textShadow: '0 2px 24px rgba(0,0,0,0.9)' }} />
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-200/24 bg-[#060A0D]/76 px-2.5 py-1 font-mono text-[9.5px] font-medium uppercase tracking-[0.2em] text-amber-100/95 shadow-[0_8px_24px_rgba(0,0,0,0.48)] backdrop-blur-md sm:text-[10px]">
+            <span
+              className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#FBBF24]"
+              style={{ boxShadow: '0 0 8px rgba(251, 191, 36, 0.9)' }}
+            />
+            <span>Us</span>
+          </span>
+          <span className="hidden h-px w-6 bg-gradient-to-r from-amber-200/25 to-amber-200/80 sm:block" />
         </div>
 
-        {/* Bottom-left Stage 03 Convert indicator matching Stages 01 and 02 */}
+        <div
+          ref={buyerTagRef}
+          aria-hidden="true"
+          style={{ opacity: 0, visibility: 'hidden' }}
+          className="pointer-events-none absolute left-[calc(50%+54px)] top-[calc(50%+9.5svh)] z-20 flex items-center sm:left-[calc(50%+26.5svh)] sm:top-[calc(50%+18.5svh)]"
+        >
+          <span className="hidden h-px w-6 bg-gradient-to-l from-stone-200/25 to-stone-200/80 sm:block" />
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 bg-[#060A0D]/76 px-2.5 py-1 font-mono text-[9.5px] font-medium uppercase tracking-[0.2em] text-stone-100/92 shadow-[0_8px_24px_rgba(0,0,0,0.48)] backdrop-blur-md sm:text-[10px]">
+            <span
+              ref={buyerDotRef}
+              className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E2E8F0]"
+              style={{ boxShadow: '0 0 8px rgba(226, 232, 240, 0.85)' }}
+            />
+            <span>Buyer</span>
+          </span>
+        </div>
+
+        {/* Architectural 2 o'clock Meeting Booked confirmation badge */}
+        <div
+          ref={bookedRef}
+          aria-hidden="true"
+          style={{ opacity: 0, visibility: 'hidden' }}
+          className="pointer-events-none absolute left-1/2 top-[calc(50%-18svh)] z-20 flex -translate-x-1/2 items-center sm:left-[calc(50%+23.2svh)] sm:top-[calc(50%-12.8svh)] sm:translate-x-0 sm:-translate-y-1/2"
+        >
+          <span
+            className="hidden h-2 w-2 shrink-0 rounded-full border border-[#030712]/90 bg-emerald-300 sm:block"
+            style={{ boxShadow: '0 0 12px rgba(52, 211, 153, 0.95)' }}
+          />
+          <span
+            ref={bookedLineRef}
+            style={{ transform: 'scaleX(0.05)' }}
+            className="hidden h-px w-9 origin-left bg-gradient-to-r from-emerald-300/85 via-amber-200/45 to-white/20 sm:block"
+          />
+          <span
+            ref={bookedPillRef}
+            style={{ transform: 'translate3d(-8px, 0, 0)' }}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-emerald-300/28 bg-[#060A0D]/78 px-3.5 py-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.18em] text-emerald-50/95 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md"
+          >
+            <span
+              className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"
+              style={{ boxShadow: '0 0 10px rgba(52, 211, 153, 0.95)' }}
+            />
+            <span>Meeting booked</span>
+            <span className="h-2.5 w-px bg-white/15" />
+            <span className="tracking-[0.14em] text-amber-200/90">14:00</span>
+          </span>
+        </div>
+
+        {/* Bottom-left Stage 03 Convert indicator with integrated beat pill */}
         <div
           ref={hudRef}
           aria-live="polite"
@@ -223,6 +374,22 @@ export const ConvertStage = forwardRef<ConvertStageHandle, ConvertStageProps>(
           }}
           className="pointer-events-none absolute bottom-7 left-4 z-30 max-w-[min(520px,84vw)] sm:bottom-10 sm:left-10"
         >
+          <div className="mb-2.5 min-h-[24px]">
+            <div
+              ref={cardRef}
+              aria-hidden="true"
+              style={{ opacity: 0, transform: 'translateY(4px)' }}
+              className="inline-flex items-center gap-2 rounded-full border border-amber-200/22 bg-[#07090F]/72 px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-amber-100/92 shadow-[0_6px_20px_rgba(0,0,0,0.45)] backdrop-blur-md"
+            >
+              <span
+                ref={dotRef}
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#FDE68A]"
+                style={{ boxShadow: '0 0 8px rgba(251, 191, 36, 0.85)' }}
+              />
+              <span ref={statusRef} />
+            </div>
+          </div>
+
           <div className="flex items-center gap-3 font-mono text-xs text-white/85">
             <span className="text-amber-200">{CONVERT_COPY.num}</span>
             <span className="relative h-px w-14 overflow-hidden bg-white/25">
